@@ -23,6 +23,14 @@ import EmailIcon from "@atlaskit/icon/core/email";
 import PhoneIcon from "@atlaskit/icon/core/phone";
 import LinkIcon from "@atlaskit/icon/core/link";
 import GlobeIcon from "@atlaskit/icon/core/globe";
+import BookIcon from "@atlaskit/icon/core/book-with-bookmark";
+import CalendarIcon from "@atlaskit/icon/core/calendar";
+import CheckCircleIcon from "@atlaskit/icon/core/check-circle";
+import HeartIcon from "@atlaskit/icon/core/heart";
+import PeopleIcon from "@atlaskit/icon/core/people-group";
+import ProjectIcon from "@atlaskit/icon/core/project";
+import ToolsIcon from "@atlaskit/icon/core/tools";
+import AppsIcon from "@atlaskit/icon/core/apps";
 import Tabs, { Tab, TabList, TabPanel } from "@atlaskit/tabs";
 import TextArea from "@atlaskit/textarea";
 import { Checkbox } from "@atlaskit/checkbox";
@@ -59,9 +67,20 @@ const label = (field: string) => {
   return spaced[0].toUpperCase() + spaced.slice(1);
 };
 const longFields = ["summary", "description", "highlights"];
-const sectionIcon = (group: EditorGroup) => group === "profile" || group === "personalInfo" ? PersonIcon
-  : group === "work_experience" ? BriefcaseIcon : isSkill(group) || group === "project" ? CodeIcon
-    : group === "languages" ? GlobeIcon : FileIcon;
+const sectionIcons: Record<EditorGroup, typeof FileIcon> = {
+  profile: PersonIcon,
+  personalInfo: EmailIcon,
+  work_experience: BriefcaseIcon,
+  education: BookIcon,
+  project: ProjectIcon,
+  certification: CheckCircleIcon,
+  extracurricular: CalendarIcon,
+  hobbies: HeartIcon,
+  languages: GlobeIcon,
+  "skill:languages": CodeIcon,
+  "skill:technologies": ToolsIcon,
+  "skill:softSkills": PeopleIcon,
+};
 type DragTarget = { type: "skill"; group: EditorGroup } | { type: "section"; section: SectionTypeValue } | { type: "entry"; group: EditorGroup; id: number };
 
 function Field({ field, value, error, onChange }: { field: string; value: Entry[string]; error?: string; onChange: (value: string | string[]) => void }) {
@@ -294,6 +313,16 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
     {renaming && <RenameDialog title={doc.title} apply={title => update(renameResume(doc, title))} close={() => setRenaming(false)} />}
     <main className="editor">
       <aside className="outline" aria-label="Resume outline">
+        <div className="outline-toolbar" role="group" aria-label="Outline sections">
+          <Button appearance="subtle" spacing="compact" onClick={() => {
+            setCollapsed(editorGroups.filter(target => target !== "profile"));
+            setSkillsCollapsed(true);
+          }}>Collapse all</Button>
+          <Button appearance="subtle" spacing="compact" onClick={() => {
+            setCollapsed([]);
+            setSkillsCollapsed(false);
+          }}>Expand all</Button>
+        </div>
         <MenuGroup spacing="compact">
           {(() => {
             const renderGroup = (target: EditorGroup) => {
@@ -301,7 +330,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
               : target === "profile" || target === "personalInfo" ? undefined : { type: "section", section: target };
             const items = arranged(target);
             const expanded = !collapsed.includes(target);
-            const SectionIcon = sectionIcon(target);
+            const SectionIcon = sectionIcons[target];
             return <section key={target} className="outline-group">
               <div {...(sectionTarget ? dropHandlers(sectionTarget) : {})}
                 className={`outline-heading ${sectionTarget && dropKey === dragKey(sectionTarget) ? "drop-target" : ""}`}>
@@ -309,8 +338,12 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
                 {target !== "profile" && <IconButton appearance="subtle" spacing="compact" aria-expanded={expanded}
                   label={`${expanded ? "Collapse" : "Expand"} ${editorLabel(target)}`} icon={expanded ? ChevronDown : ChevronRight}
                   onClick={() => setCollapsed(groups => expanded ? [...groups, target] : groups.filter(group => group !== target))} />}
-                <div className="outline-section-label"><ButtonItem iconBefore={["certification", "extracurricular", "hobbies"].includes(target) ? undefined : <SectionIcon label="" size="small" />} aria-current={group === target && id === undefined ? "true" : undefined}
-                  onClick={() => choose(target)}>{editorLabel(target)}</ButtonItem></div>
+                <div className="outline-section-label"><ButtonItem iconBefore={<SectionIcon label="" size="small" />}
+                  aria-current={group === target && id === undefined ? "true" : undefined}
+                  onClick={() => {
+                    if (!expanded) setCollapsed(groups => groups.filter(group => group !== target));
+                    choose(target);
+                  }}>{editorLabel(target)}</ButtonItem></div>
                 {target !== "profile" && <IconButton appearance="subtle" spacing="compact" label={`Add to ${editorLabel(target)}`}
                   onClick={() => add(target)} icon={Plus} />}
               </div>
@@ -324,7 +357,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
                   className={`outline-row ${dropKey === dragKey(entry) ? "drop-target" : ""}`}>
                   {handle(entry, `Drag to reorder ${entryTitle(item)}`)}
                   <ActionMenu label={`Actions for ${entryTitle(item)}`} actions={[{ label: "Delete entry", destructive: true, run: () => { void deleteEntry(target, entry.id); } }]}>
-                    <ButtonItem iconBefore={target === "personalInfo" ? <ContactIcon label="" size="small" /> : <span className="outline-icon-spacer" />} aria-current={selected ? "true" : undefined} onClick={() => choose(target, entry.id)}>{entryTitle(item)}</ButtonItem>
+                    <ButtonItem iconBefore={target === "personalInfo" ? <ContactIcon label="" size="small" /> : <FileIcon label="" size="small" />} aria-current={selected ? "true" : undefined} onClick={() => choose(target, entry.id)}>{entryTitle(item)}</ButtonItem>
                   </ActionMenu>
                   {hasErrors ? <span className="outline-error"><CircleAlert size="small" label="Needs attention" /></span> : <Checkbox label="" aria-label={`Include ${entryTitle(item)}`} isChecked={enabled}
                     onChange={event => toggleInclusion(target, item, event.target.checked)} />}
@@ -340,7 +373,8 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
                   <IconButton appearance="subtle" spacing="compact" aria-expanded={!skillsCollapsed}
                     label={skillsCollapsed ? "Expand Skills" : "Collapse Skills"}
                     icon={skillsCollapsed ? ChevronRight : ChevronDown} onClick={() => setSkillsCollapsed(!skillsCollapsed)} />
-                  <div className="outline-section-label"><ButtonItem onClick={() => setSkillsCollapsed(!skillsCollapsed)}>Skills</ButtonItem></div>
+                  <div className="outline-section-label"><ButtonItem iconBefore={<AppsIcon label="" size="small" />} aria-expanded={!skillsCollapsed}
+                    onClick={() => setSkillsCollapsed(false)}>Skills</ButtonItem></div>
                 </div>
                 {!skillsCollapsed && <div className="skill-groups">{skillOrder.map(renderGroup)}</div>}
               </section> : renderGroup(target))];
