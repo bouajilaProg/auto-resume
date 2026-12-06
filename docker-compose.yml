@@ -1,0 +1,30 @@
+services:
+  auto-resume:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: auto-resume
+    ports:
+      - "16000:16000"
+    environment:
+      - NODE_ENV=production
+      - PORT=16000
+      - HOST=0.0.0.0
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:16000}
+      - PASSKEY_RP_ID=${PASSKEY_RP_ID:-localhost}
+      - DATABASE_PATH=/app/data/app.db
+      - PDF_STORAGE_PATH=/app/data/resumes
+      - INVITE_SECRET=${INVITE_SECRET:-}
+      - INVITE_TIME_ZONE=${INVITE_TIME_ZONE:-Africa/Tunis}
+      - SEED_EMAIL=${SEED_EMAIL:-}
+      - SEED_USERNAME=${SEED_USERNAME:-bouajila}
+      - SEED_PASSWORD=${SEED_PASSWORD:-}
+    volumes:
+      # Persistent storage for SQLite database and generated resume PDFs
+      - auto_resume_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  auto_resume_data:
+    driver: local
