@@ -27,6 +27,22 @@ export async function getAccount(): Promise<Account | null> {
 export const rememberAccount = (account: Account | null) => write("last-account", JSON.stringify(account));
 export async function getMode() { return await read("mode"); }
 export const setMode = (mode: string) => write("mode", mode);
+const recentResumeLimit = 8;
+
+export function recentResumeIds(scope: string): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(scope + "recent-resumes") ?? "[]");
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string").slice(0, recentResumeLimit) : [];
+  } catch { return []; }
+}
+
+export function rememberRecentResume(scope: string, id: string) {
+  const recent = recentResumeIds(scope);
+  if (recent[0] === id) return;
+  const updated = [id, ...recent.filter(existing => existing !== id)].slice(0, recentResumeLimit);
+  try { localStorage.setItem(scope + "recent-resumes", JSON.stringify(updated)); } catch { /* Storage may be disabled. */ }
+}
+
 const prefsKey = (id: string | null) => storageScope(id) + "features";
 export async function getPreferences(id: string | null): Promise<Preferences> {
   const value = await read(prefsKey(id));

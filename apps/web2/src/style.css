@@ -145,6 +145,16 @@ p[role="alert"] { color: var(--ds-text-danger); }
   display: flex; align-items: center; gap: var(--ds-space-050);
 }
 .editor-navigation { min-width: 0; }
+.editor-brand {
+  flex: none;
+  margin-inline-start: calc(-1 * var(--ds-space-100));
+}
+.editor-brand > button { padding-inline: var(--ds-space-100); }
+.editor-wordmark {
+  display: inline-flex; align-items: center; gap: var(--ds-space-075);
+  font: var(--ds-font-heading-xsmall); color: var(--ds-text);
+}
+.editor-brand-mark { flex: none; color: var(--ds-icon-brand); }
 .editor-actions {
   justify-self: end; justify-content: space-between; min-width: 0;
   margin-inline-end: calc(-1 * var(--ds-space-200)); padding-inline: var(--ds-space-200);

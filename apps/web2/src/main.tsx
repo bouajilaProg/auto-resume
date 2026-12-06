@@ -18,10 +18,11 @@ import { ResumeDraftSchema } from "@autoresume/domain/draft";
 import { ResumeConfigSchema } from "@autoresume/domain/config";
 import { auth, sessionAccount } from "./auth";
 import { Editor } from "./editor";
+import { FileMenu } from "./file-menu";
 import { newResume } from "./model";
 import { PreviewPage, Thumbnail } from "./preview";
 import { RenameDialog, renameResume } from "./rename";
-import { connectRepository, db, getAccount, getMode, getPreferences, rememberAccount, removeAssets, savePreferences, setMode,
+import { connectRepository, db, getAccount, getMode, getPreferences, rememberAccount, rememberRecentResume, removeAssets, savePreferences, setMode,
   type Account, type Preferences } from "./storage";
 import "./style.css";
 import { ActionMenu, Choice, ConfirmationProvider, Dialog, PropertyField, useConfirmation } from "./ui";
@@ -346,8 +347,14 @@ function App() {
   const documents = Object.values(state.documents).sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title));
   const match = path.match(/^\/resumes\/([a-zA-Z0-9_-]+)(\/edit)?\/?$/);
   const active = match && state.documents[match[1]];
+  const activeId = active?.id;
+  useEffect(() => {
+    if (activeId && connection.current?.repo.userId === userId) rememberRecentResume(scope, activeId);
+  }, [activeId, scope, userId]);
   const importFile = useRef<HTMLInputElement>(null);
-  const importResume = async (file: File) => {
+  const importResume = async (file: File, openAfterImport: boolean) => {
+    const destination = connection.current;
+    if (!destination) return;
     try {
       if (file.size > 10_000_000) throw new Error("Resume data must be under 10 MB.");
       const data = JSON.parse(await file.text());
@@ -358,8 +365,11 @@ function App() {
       const content = ResumeDraftSchema.parse(data.content);
       const configs = ResumeConfigSchema.array().parse(data.configs);
       if (!configs.some(config => config.id === data.activeConfigId)) throw new Error("The active configuration is missing.");
-      persist({ id: crypto.randomUUID(), title: data.title, content, configs, activeConfigId: data.activeConfigId,
+      if (connection.current !== destination) return;
+      const id = crypto.randomUUID();
+      persist({ id, title: data.title, content, configs, activeConfigId: data.activeConfigId,
         revision: 1, orderIndex: nextOrder }, true);
+      if (openAfterImport) go(`/resumes/${id}/edit`);
     } catch {
       setProblem("Could not import this file. Choose a valid AutoResume JSON export under 10 MB.");
     }
@@ -388,11 +398,19 @@ function App() {
     : sync === "saving" ? "Syncing…" : sync === "conflict" ? "Sync conflict"
     : sync === "error" ? "Sync needs attention" : offline || sync === "offline" ? "Offline" : "Saved";
   return <>
+    {canEdit && <input ref={importFile} type="file" accept=".json,application/json" hidden onChange={event => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (file) void importResume(file, isEditor);
+    }} />}
     {problem && <div className="notice" role="alert"><SectionMessage appearance="error">{problem} <Button onClick={() => setProblem("")}>Dismiss</Button></SectionMessage></div>}
     {sync === "conflict" && <div className="notice" role="status"><SectionMessage appearance="warning">A newer copy exists on the server. <Button onClick={() => void connection.current?.repo.preserveConflicts()}>Recover my edits as a copy</Button></SectionMessage></div>}
     {active ? isEditor
       ? <Editor key={scope + active.id} doc={active} scope={scope} guest={guest} focusOnDoubleClick={prefs.inlineEditing} status={saveStatus} saveToAccount={!guest && !offline}
-        save={persist} saveNow={saveNow} savingNow={savingNow} go={go} settings={() => setShowSettings(true)} />
+        save={persist} saveNow={saveNow} savingNow={savingNow} settings={() => setShowSettings(true)}
+        fileMenu={<FileMenu scope={scope} documents={state.documents} onNew={create} onLibrary={() => go("/resumes")}
+          onOpen={id => go(`/resumes/${id}/edit`)} onImport={() => importFile.current?.click()}
+          onExport={() => exportResume(active)} />} />
       : <PreviewPage key={scope + active.id} doc={active} scope={scope} guest={guest} canEdit={canEdit} offlineAccount={!guest && offline} go={go} />
       : <>
         <header className="topbar"><Logo /><div className="top-actions">
@@ -403,11 +421,6 @@ function App() {
           <div className="library-heading"><div><h1>My resumes</h1>
             {guest && <p>Saved in this browser</p>}{!guest && offline && <p>Offline · previously synced resumes</p>}</div>
             {canEdit && <div className="top-actions">
-              <input ref={importFile} type="file" accept=".json,application/json" hidden onChange={event => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                if (file) void importResume(file);
-              }} />
               <Button onClick={() => importFile.current?.click()}>Import JSON</Button>
               <Button appearance="primary" iconBefore={Plus} onClick={create}>New resume</Button>
             </div>}

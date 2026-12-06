@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, DragEvent } from "react";
+import type { CSSProperties, DragEvent, ReactNode } from "react";
 import Button from "@atlaskit/button/default/button";
 import Textfield from "@atlaskit/textfield";
 import IconButton from "@atlaskit/button/icon/button";
-import ArrowLeft from "@atlaskit/icon/core/arrow-left";
 import ChevronDown from "@atlaskit/icon/core/chevron-down";
 import ChevronRight from "@atlaskit/icon/core/chevron-right";
 import CircleAlert from "@atlaskit/icon/core/status-error";
@@ -103,9 +102,9 @@ function Field({ field, value, error, onChange }: { field: string; value: Entry[
 }
 
 type History = { undo: ResumeDocument[]; redo: ResumeDocument[]; last: string };
-export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAccount, save, saveNow, savingNow, go, settings }: {
+export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAccount, save, saveNow, savingNow, fileMenu, settings }: {
   doc: ResumeDocument; scope: string; guest: boolean; focusOnDoubleClick: boolean; status: string; saveToAccount: boolean;
-  save: (doc: ResumeDocument) => void; saveNow: () => Promise<void>; savingNow: boolean; go: (path: string) => void; settings: () => void;
+  save: (doc: ResumeDocument) => void; saveNow: () => Promise<void>; savingNow: boolean; fileMenu: ReactNode; settings: () => void;
 }) {
   const confirm = useConfirmation();
   const [selection, setSelection] = useState<{ group: EditorGroup; id?: number; focusField?: string }>({ group: "profile" });
@@ -324,7 +323,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAc
   return <>
     <header className="topbar editor-topbar">
       <nav className="editor-navigation" aria-label="Document navigation">
-        <Button appearance="subtle" iconBefore={ArrowLeft} onClick={() => go("/resumes")}>My resumes</Button>
+        {fileMenu}
         <IconButton appearance="subtle" label={outlineHidden ? "Show content" : "Hide content"} icon={PanelLeft}
           aria-controls="editor-outline" aria-expanded={!outlineHidden}
           onClick={() => setOutlineHidden(hidden => !hidden)} />
