@@ -4,6 +4,8 @@ import Button from "@atlaskit/button/default/button";
 import Textfield from "@atlaskit/textfield";
 import IconButton from "@atlaskit/button/icon/button";
 import ArrowLeft from "@atlaskit/icon/core/arrow-left";
+import ChevronDown from "@atlaskit/icon/core/chevron-down";
+import ChevronRight from "@atlaskit/icon/core/chevron-right";
 import CircleAlert from "@atlaskit/icon/core/status-error";
 import Download from "@atlaskit/icon/core/download";
 import GripVertical from "@atlaskit/icon/core/drag-handle-vertical";
@@ -13,9 +15,6 @@ import Redo2 from "@atlaskit/icon/core/redo";
 import Save from "@atlaskit/icon/core/cloud-arrow-up";
 import Settings from "@atlaskit/icon/core/settings";
 import Undo2 from "@atlaskit/icon/core/undo";
-import BookIcon from "@atlaskit/icon/core/book-with-bookmark";
-import HeartIcon from "@atlaskit/icon/core/heart";
-import PeopleIcon from "@atlaskit/icon/core/people-group";
 import FileIcon from "@atlaskit/icon/core/file";
 import PersonIcon from "@atlaskit/icon/core/person";
 import BriefcaseIcon from "@atlaskit/icon/core/briefcase";
@@ -27,7 +26,7 @@ import GlobeIcon from "@atlaskit/icon/core/globe";
 import Tabs, { Tab, TabList, TabPanel } from "@atlaskit/tabs";
 import TextArea from "@atlaskit/textarea";
 import { Checkbox } from "@atlaskit/checkbox";
-import { ButtonItem } from "@atlaskit/menu";
+import { ButtonItem, MenuGroup } from "@atlaskit/menu";
 import SectionMessage from "@atlaskit/section-message";
 import Spinner from "@atlaskit/spinner";
 import { DEFAULT_CONFIG } from "@autoresume/domain/config";
@@ -37,8 +36,6 @@ import { CONTACT_TYPES, PROFICIENCY_LEVELS } from "bouajila-resume-generator/typ
 import type { ResumeAppearance, SectionTypeValue } from "bouajila-resume-generator/types";
 import { blankEntry, classicAppearance, configuration, editorGroups, editorLabel, entryTitle, isSkill, itemErrors, listEntries,
   replaceEntries, sections, skillGroup, type EditorGroup, type Entry } from "./model";
-import { SidebarGroup, SidebarItem, SidebarSection } from "./sidebar";
-import { sidebarNavigation } from "./sidebar-navigation";
 import { downloadPdf } from "./pdf";
 import { usePdf } from "./preview";
 import { PdfEditor } from "./pdf-editor";
@@ -64,8 +61,7 @@ const label = (field: string) => {
 const longFields = ["summary", "description", "highlights"];
 const sectionIcon = (group: EditorGroup) => group === "profile" || group === "personalInfo" ? PersonIcon
   : group === "work_experience" ? BriefcaseIcon : isSkill(group) || group === "project" ? CodeIcon
-    : group === "languages" ? GlobeIcon : group === "education" ? BookIcon
-      : group === "hobbies" ? HeartIcon : group === "extracurricular" ? PeopleIcon : FileIcon;
+    : group === "languages" ? GlobeIcon : FileIcon;
 type DragTarget = { type: "skill"; group: EditorGroup } | { type: "section"; section: SectionTypeValue } | { type: "entry"; group: EditorGroup; id: number };
 
 function Field({ field, value, error, onChange }: { field: string; value: Entry[string]; error?: string; onChange: (value: string | string[]) => void }) {
@@ -297,53 +293,59 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
     </header>
     {renaming && <RenameDialog title={doc.title} apply={title => update(renameResume(doc, title))} close={() => setRenaming(false)} />}
     <main className="editor">
-      <aside className="outline" aria-label="Resume outline" onKeyDown={sidebarNavigation}>
-        {(() => {
-          const renderGroup = (target: EditorGroup) => {
+      <aside className="outline" aria-label="Resume outline">
+        <MenuGroup spacing="compact">
+          {(() => {
+            const renderGroup = (target: EditorGroup) => {
             const sectionTarget: DragTarget | undefined = isSkill(target) ? { type: "skill", group: target }
               : target === "profile" || target === "personalInfo" ? undefined : { type: "section", section: target };
             const items = arranged(target);
             const expanded = !collapsed.includes(target);
             const SectionIcon = sectionIcon(target);
-            return <SidebarSection key={target} label={target === "personalInfo" ? "Contact details" : editorLabel(target)}
-              icon={<SectionIcon label="" size="small" />} selected={group === target && id === undefined}
-              onSelect={() => choose(target)} expanded={items.length ? expanded : undefined}
-              onToggle={items.length ? () => setCollapsed(groups => expanded ? [...groups, target] : groups.filter(group => group !== target)) : undefined}
-              onAdd={target !== "profile" ? () => add(target) : undefined}
-              handle={sectionTarget && handle(sectionTarget, `Drag to reorder ${editorLabel(target)}`)}
-              dropProps={sectionTarget ? dropHandlers(sectionTarget) : undefined}
-              dropTarget={sectionTarget && dropKey === dragKey(sectionTarget)}>
-              {items.map(item => {
+            return <section key={target} className="outline-group">
+              <div {...(sectionTarget ? dropHandlers(sectionTarget) : {})}
+                className={`outline-heading ${sectionTarget && dropKey === dragKey(sectionTarget) ? "drop-target" : ""}`}>
+                {sectionTarget && handle(sectionTarget, `Drag to reorder ${editorLabel(target)}`)}
+                {target !== "profile" && <IconButton appearance="subtle" spacing="compact" aria-expanded={expanded}
+                  label={`${expanded ? "Collapse" : "Expand"} ${editorLabel(target)}`} icon={expanded ? ChevronDown : ChevronRight}
+                  onClick={() => setCollapsed(groups => expanded ? [...groups, target] : groups.filter(group => group !== target))} />}
+                <div className="outline-section-label"><ButtonItem iconBefore={["certification", "extracurricular", "hobbies"].includes(target) ? undefined : <SectionIcon label="" size="small" />} aria-current={group === target && id === undefined ? "true" : undefined}
+                  onClick={() => choose(target)}>{editorLabel(target)}</ButtonItem></div>
+                {target !== "profile" && <IconButton appearance="subtle" spacing="compact" label={`Add to ${editorLabel(target)}`}
+                  onClick={() => add(target)} icon={Plus} />}
+              </div>
+              {expanded && items.map(item => {
                 const entry = { type: "entry", group: target, id: Number(item.id) } as const;
                 const hasErrors = Object.keys(itemErrors(target, item)).length > 0;
                 const enabled = !hasErrors && included(target).includes(entry.id);
+                const selected = group === target && id === entry.id;
                 const ContactIcon = item.type === "Website" ? GlobeIcon : item.type === "Phone" ? PhoneIcon : item.type === "Email" ? EmailIcon : LinkIcon;
-                return <ActionMenu key={entry.id} label={`Actions for ${entryTitle(item)}`} actions={[
-                  { label: "Delete entry", destructive: true, run: () => { void deleteEntry(target, entry.id); } },
-                ]}>
-                  <SidebarItem label={entryTitle(item)} selected={group === target && id === entry.id}
-                    icon={target === "personalInfo" ? <ContactIcon label="" size="small" /> : undefined}
-                    onSelect={() => choose(target, entry.id)} dropProps={dropHandlers(entry)} dropTarget={dropKey === dragKey(entry)}
-                    handle={handle(entry, `Drag to reorder ${entryTitle(item)}`)}
-                    actions={hasErrors ? <span className="outline-error"><CircleAlert size="small" label="Needs attention" /></span>
-                      : <Checkbox label="" aria-label={`Include ${entryTitle(item)}`} isChecked={enabled}
-                        onChange={event => toggleInclusion(target, item, event.target.checked)} />} />
-                </ActionMenu>;
+                return <div key={entry.id} {...dropHandlers(entry)}
+                  className={`outline-row ${dropKey === dragKey(entry) ? "drop-target" : ""}`}>
+                  {handle(entry, `Drag to reorder ${entryTitle(item)}`)}
+                  <ActionMenu label={`Actions for ${entryTitle(item)}`} actions={[{ label: "Delete entry", destructive: true, run: () => { void deleteEntry(target, entry.id); } }]}>
+                    <ButtonItem iconBefore={target === "personalInfo" ? <ContactIcon label="" size="small" /> : <span className="outline-icon-spacer" />} aria-current={selected ? "true" : undefined} onClick={() => choose(target, entry.id)}>{entryTitle(item)}</ButtonItem>
+                  </ActionMenu>
+                  {hasErrors ? <span className="outline-error"><CircleAlert size="small" label="Needs attention" /></span> : <Checkbox label="" aria-label={`Include ${entryTitle(item)}`} isChecked={enabled}
+                    onChange={event => toggleInclusion(target, item, event.target.checked)} />}
+                </div>;
               })}
-            </SidebarSection>;
-          };
-          const skillsTarget: DragTarget = { type: "section", section: "skills" };
-          return <>
-            <SidebarGroup label="Personal information">{renderGroup("profile")}{renderGroup("personalInfo")}</SidebarGroup>
-            <SidebarGroup label="Résumé sections">{order.map(target => target === "skills"
-              ? <SidebarSection key="skills" label="Skills" icon={<CodeIcon label="" size="small" />}
-                  expanded={!skillsCollapsed} onSelect={() => setSkillsCollapsed(!skillsCollapsed)}
-                  onToggle={() => setSkillsCollapsed(!skillsCollapsed)}
-                  handle={handle(skillsTarget, "Drag to reorder Skills")} dropProps={dropHandlers(skillsTarget)} dropTarget={dropKey === "skills"}>
-                  {skillOrder.map(renderGroup)}
-                </SidebarSection> : renderGroup(target))}</SidebarGroup>
-          </>;
-        })()}
+            </section>;
+            };
+            const skillsTarget: DragTarget = { type: "section", section: "skills" };
+            return [renderGroup("profile"), renderGroup("personalInfo"), ...order.map(target => target === "skills"
+              ? <section key="skills" className="outline-group">
+                <div {...dropHandlers(skillsTarget)} className={`outline-heading ${dropKey === "skills" ? "drop-target" : ""}`}>
+                  {handle(skillsTarget, "Drag to reorder Skills")}
+                  <IconButton appearance="subtle" spacing="compact" aria-expanded={!skillsCollapsed}
+                    label={skillsCollapsed ? "Expand Skills" : "Collapse Skills"}
+                    icon={skillsCollapsed ? ChevronRight : ChevronDown} onClick={() => setSkillsCollapsed(!skillsCollapsed)} />
+                  <div className="outline-section-label"><ButtonItem onClick={() => setSkillsCollapsed(!skillsCollapsed)}>Skills</ButtonItem></div>
+                </div>
+                {!skillsCollapsed && <div className="skill-groups">{skillOrder.map(renderGroup)}</div>}
+              </section> : renderGroup(target))];
+          })()}
+        </MenuGroup>
       </aside>
       <section className="editor-stage" aria-label="Resume editing canvas">
         {pdf.error ? <div className="notice" role="alert"><SectionMessage appearance="error">
