@@ -34,6 +34,11 @@ export async function openPdf(blob: Blob, outer: HTMLDivElement, inner: HTMLDivE
     const viewer = new PDFViewer({ container: outer, viewer: inner, eventBus, linkService: links,
       annotationMode: 1 });
     links.setViewer(viewer);
+    const resize = new ResizeObserver(() => {
+      if (active() && viewer.currentScaleValue === "page-width") {
+        viewer.currentScaleValue = "page-width";
+      }
+    });
     const fit = () => {
       viewer.currentScaleValue = initialScale;
       requestAnimationFrame(() => { if (active()) outer.scrollTo(position); });
@@ -41,8 +46,14 @@ export async function openPdf(blob: Blob, outer: HTMLDivElement, inner: HTMLDivE
     eventBus.on("pagesinit", fit);
     links.setDocument(pdf);
     viewer.setDocument(pdf);
+    resize.observe(outer);
     return {
-      dispose() { eventBus.off("pagesinit", fit); inner.replaceChildren(); void task.destroy(); },
+      dispose() {
+        resize.disconnect();
+        eventBus.off("pagesinit", fit);
+        inner.replaceChildren();
+        void task.destroy();
+      },
       scale(value: string) { viewer.currentScaleValue = value; },
       zoom(direction: number) {
         viewer.updateScale({ steps: direction });

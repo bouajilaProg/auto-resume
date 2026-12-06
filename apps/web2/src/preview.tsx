@@ -126,6 +126,10 @@ export function Viewer({ blob, label }: { blob: Blob; label: string }) {
     };
   }, [blob]);
   return <div className="pdf-viewer">
+    {error && <p role="alert">{error}</p>}
+    <div className="viewer-viewport">
+      <div ref={container} className="viewer-scroll" tabIndex={0} aria-label={label}><div ref={viewer} className="pdfViewer" /></div>
+    </div>
     <div className="viewer-tools" role="group" aria-label="PDF zoom">
       <Button spacing="compact" appearance="subtle" isSelected={preset === "1"} aria-pressed={preset === "1"}
         isDisabled={!ready} onClick={() => chooseScale("1")}>100%</Button>
@@ -134,8 +138,6 @@ export function Viewer({ blob, label }: { blob: Blob; label: string }) {
       <IconButton appearance="subtle" label="Zoom out" isDisabled={!ready} onClick={() => step(-1)} icon={Minus} />
       <IconButton appearance="subtle" label="Zoom in" isDisabled={!ready} onClick={() => step(1)} icon={Plus} />
     </div>
-    {error && <p role="alert">{error}</p>}
-    <div ref={container} className="viewer-scroll" tabIndex={0} aria-label={label}><div ref={viewer} className="pdfViewer" /></div>
   </div>;
 }
 
