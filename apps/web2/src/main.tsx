@@ -1,0 +1,393 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import Button from "@atlaskit/button/new";
+import Textfield from "@atlaskit/textfield";
+import { setGlobalTheme } from "@atlaskit/tokens";
+import { ArrowRight, Ellipsis, FileText, Plus, Settings } from "lucide-react";
+import { emptyRepository, storageScope, type RepositoryState, type ResumeDocument, type SyncState } from "@autoresume/domain/resumeRepository";
+import { auth, sessionAccount } from "./auth";
+import { Editor } from "./editor";
+import { newResume } from "./model";
+import { PreviewPage, Thumbnail } from "./preview";
+import { RenameDialog, renameResume } from "./rename";
+import { connectRepository, db, getAccount, getMode, getPreferences, rememberAccount, removeAssets, savePreferences, setMode,
+  type Account, type Preferences } from "./storage";
+import "./style.css";
+
+void setGlobalTheme({ light: "light", dark: "dark", colorMode: "light" });
+
+type Connection = Awaited<ReturnType<typeof connectRepository>>;
+type Mode = "welcome" | "guest" | "account";
+const desktopQuery = matchMedia("(min-width: 900px) and (hover: hover) and (pointer: fine)");
+function listenDesktop(callback: () => void) {
+  desktopQuery.addEventListener("change", callback);
+  return () => desktopQuery.removeEventListener("change", callback);
+}
+function listenLocation(callback: () => void) {
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
+}
+const pathname = () => window.location.pathname;
+const initialRoute = () => {
+  if (location.pathname === "/") history.replaceState(null, "", "/resumes");
+};
+initialRoute();
+
+function Logo() {
+  return <span className="wordmark"><span className="brand-mark"><FileText size={17} /></span>AutoResume</span>;
+}
+
+function Welcome({ login, problem, guest }: { login: (account: Account) => void; problem: string; guest: () => void }) {
+  const [signup, setSignup] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const authenticate = async (event?: FormEvent<HTMLFormElement>) => {
+    event?.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const form = event ? new FormData(event.currentTarget) : null;
+      const identity = String(form?.get("identity") ?? "").trim().toLowerCase();
+      const password = String(form?.get("password") ?? "");
+      const result = !form ? await auth.signIn.passkey() : signup
+        ? await auth.signUp.email({
+          email: identity, name: String(form.get("name") ?? "").trim() || identity.split("@")[0], password,
+        }, { headers: { "x-resume-invitation": String(form.get("invitation") ?? "").trim() } })
+        : identity.includes("@") ? await auth.signIn.email({ email: identity, password })
+          : await auth.signIn.username({ username: identity, password });
+      if (result?.error) throw new Error(result.error.message ?? "Sign-in failed.");
+      const account = await sessionAccount();
+      if (!account) throw new Error("No active account session. Please sign in again.");
+      login(account);
+    } catch (error) { setError(error instanceof Error ? error.message : "Unable to sign in."); }
+    finally { setBusy(false); }
+  };
+  return <>
+    <header className="topbar"><Logo /></header>
+    <main className="welcome">
+      <h1>{signup ? "Create an account" : "Open your resume workspace"}</h1>
+      <p>Sign in to access your resumes across devices, or continue with resumes stored in this browser.</p>
+      <form onSubmit={authenticate}>
+        {signup && <label className="field" htmlFor="name"><span>Name</span><Textfield id="name" name="name" autoComplete="name" /></label>}
+        <label className="field" htmlFor="identity"><span>{signup ? "Email" : "Email or username"}</span>
+          <Textfield id="identity" name="identity" type={signup ? "email" : "text"} autoComplete="username" isRequired maxLength={254} />
+        </label>
+        {signup && <label className="field" htmlFor="invitation"><span>Invitation token</span>
+          <Textfield id="invitation" name="invitation" autoComplete="off" spellCheck={false} isRequired maxLength={43} />
+        </label>}
+        <label className="field" htmlFor="password"><span>Password</span><Textfield id="password" name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} isRequired minLength={8} /></label>
+        <Button type="submit" appearance="primary" isDisabled={busy}>{signup ? "Create account" : "Sign in"}</Button>
+      </form>
+      <div className="welcome-actions">
+        {!signup && <Button isDisabled={busy} onClick={() => void authenticate()}>Use a passkey</Button>}
+        <Button appearance="subtle" onClick={() => { setSignup(!signup); setError(""); }}>{signup ? "Back to sign in" : "Create an account"}</Button>
+      </div>
+      <div className="guest-choice"><Button onClick={guest}>Continue as guest</Button></div>
+      {(error || problem) && <p role="alert">{error || problem}</p>}
+    </main>
+  </>;
+}
+
+function SettingsDialog({ close, prefs, update, account, accountAction, importGuest, offline }: {
+  close: () => void; prefs: Preferences; update: (value: Preferences) => void;
+  account: Account | null; accountAction: () => void; importGuest: () => Promise<number>; offline: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return <dialog ref={dialog} onClose={close} aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <section><h3>Feature flags</h3>
+      <label className="check"><input type="checkbox" role="switch" checked={prefs.inlineEditing}
+        onChange={event => update({ inlineEditing: event.target.checked })} /> Focus fields on double-click</label>
+      <p>Double-click editable text in the PDF to focus its field in the Details panel.</p>
+      <Button appearance="subtle" onClick={() => update({ inlineEditing: true })}>Reset feature flags</Button>
+    </section>
+    <section><h3>Account</h3><p>{account ? `Signed in as ${account.name}` : "Guest resumes are saved in this browser."}</p>
+      <div className="dialog-actions">
+        <Button onClick={accountAction}>{account ? "Sign out" : "Sign in"}</Button>
+        {account && !offline && <>
+          <Button isDisabled={busy} onClick={async () => {
+            if (!window.confirm("Copy resumes from this browser’s guest library into your account?")) return;
+            setBusy(true);
+            try { const count = await importGuest(); setMessage(count ? `Imported ${count} resumes.` : "There are no guest resumes to import."); }
+            catch (error) { setMessage(String(error instanceof Error ? error.message : error)); }
+            finally { setBusy(false); }
+          }}>Import guest resumes</Button>
+          <Button isDisabled={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              const result = await auth.passkey.addPasskey({ name: "AutoResume" });
+              setMessage(result?.error ? result.error.message ?? "Passkey setup failed." : "Passkey added.");
+            } catch { setMessage("Passkey setup was canceled or unavailable."); }
+            finally { setBusy(false); }
+          }}>Add passkey</Button>
+        </>}
+      </div>
+    </section>
+    {message && <p role="status">{message}</p>}
+    <form method="dialog"><Button type="submit" appearance="primary">Done</Button></form>
+  </dialog>;
+}
+
+function App() {
+  const path = useSyncExternalStore(listenLocation, pathname);
+  const desktop = useSyncExternalStore(listenDesktop, () => desktopQuery.matches);
+  const [mode, setActiveMode] = useState<Mode>();
+  const [account, setAccount] = useState<Account | null>(null);
+  const [offline, setOffline] = useState(!navigator.onLine);
+  const [state, setState] = useState<RepositoryState>(emptyRepository);
+  const [sync, setSync] = useState<SyncState>("offline");
+  const [saved, setSaved] = useState(true);
+  const [savingNow, setSavingNow] = useState(false);
+  const [prefs, setPrefs] = useState<Preferences>({ inlineEditing: true });
+  const [loading, setLoading] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [renameId, setRenameId] = useState<string>();
+  const [problem, setProblem] = useState("");
+  const connection = useRef<Connection | null>(null);
+  const saveSequence = useRef(0);
+  const go = (next: string, replace = false) => {
+    if (location.pathname !== next) history[replace ? "replaceState" : "pushState"](null, "", next);
+    dispatchEvent(new PopStateEvent("popstate"));
+    window.scrollTo(0, 0);
+  };
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const previous = await getMode();
+      if (!active) return;
+      if (previous === "guest") { setActiveMode("guest"); return; }
+      if (previous === "welcome") { setActiveMode("welcome"); return; }
+      try {
+        const signedIn = await sessionAccount();
+        if (signedIn) await rememberAccount(signedIn);
+        else {
+          const old = await getAccount();
+          if (old) {
+            const previous = await connectRepository(old.id, () => {});
+            previous.repo.dispose();
+            await previous.removeSnapshots();
+          }
+          await rememberAccount(null);
+        }
+        if (active) { setAccount(signedIn); setActiveMode(signedIn ? "account" : "welcome"); }
+      } catch {
+        const cached = await getAccount();
+        if (active) { setAccount(cached); setActiveMode(cached ? "account" : "welcome"); setOffline(true); }
+      }
+    })().catch(() => {
+      if (active) { setActiveMode("welcome"); setProblem("Browser storage is unavailable."); }
+    });
+    return () => { active = false; };
+  }, []);
+
+  const userId = account?.id ?? null;
+  useEffect(() => {
+    if (mode !== "guest" && mode !== "account") return;
+    let active = true;
+    let opened: Connection | undefined;
+    setLoading(true);
+    void (async () => {
+      const id = mode === "guest" ? null : userId;
+      const [next, preferences] = await Promise.all([
+        connectRepository(id, (snapshot, status) => { if (active) { setState(snapshot); setSync(status); } }),
+        getPreferences(id),
+      ]);
+      if (!active) { next.repo.dispose(); return; }
+      opened = next;
+      connection.current = next;
+      setState(next.repo.state);
+      setPrefs(preferences);
+      setLoading(false);
+      if (id && navigator.onLine) await next.repo.load();
+    })().catch(() => {
+      if (active) { setProblem("Your resumes could not be opened from browser storage."); setLoading(false); }
+    });
+    return () => { active = false; opened?.repo.dispose(); connection.current = null; };
+  }, [mode, userId]);
+
+  useEffect(() => {
+    const reconnect = async () => {
+      if (mode !== "account") { setOffline(false); return; }
+      try {
+        const live = await sessionAccount();
+        if (live?.id !== userId) {
+          connection.current?.repo.dispose();
+          await connection.current?.removeSnapshots();
+          await rememberAccount(null);
+          setAccount(null);
+          setActiveMode("welcome");
+          return;
+        }
+        await rememberAccount(live);
+        setOffline(false);
+        await connection.current?.repo.load();
+      } catch { setOffline(true); }
+    };
+    const disconnect = () => setOffline(true);
+    window.addEventListener("online", reconnect);
+    window.addEventListener("offline", disconnect);
+    return () => { window.removeEventListener("online", reconnect); window.removeEventListener("offline", disconnect); };
+  }, [mode, userId]);
+
+  const scope = storageScope(userId);
+  const guest = mode === "guest";
+  const persist = (doc: ResumeDocument, create = false) => {
+    const current = connection.current;
+    if (!current) return;
+    current.repo.put(doc, create ? "create" : undefined);
+    const sequence = ++saveSequence.current;
+    setSaved(false);
+    void current.saved().then(() => { if (sequence === saveSequence.current) setSaved(true); })
+      .catch(() => setProblem("Your latest changes could not be saved on this device."));
+  };
+  const saveNow = async () => {
+    const current = connection.current;
+    if (!current || savingNow) return;
+    setSavingNow(true);
+    try {
+      await current.saved();
+      if (current.repo.userId && navigator.onLine) {
+        await current.repo.flush();
+        await current.saved();
+      }
+    } catch { setProblem("Your latest changes could not be saved on this device."); }
+    finally { setSavingNow(false); }
+  };
+  const openGuest = () => {
+    void setMode("guest").then(() => {
+      setState(emptyRepository()); setProblem(""); setActiveMode("guest"); setAccount(null);
+      void navigator.storage?.persist?.();
+    }).catch(() => setProblem("Browser storage is unavailable."));
+  };
+  const login = (next: Account) => {
+    void Promise.all([rememberAccount(next), setMode("account")]).then(() => {
+      setState(emptyRepository()); setAccount(next); setActiveMode("account"); setOffline(false); setProblem("");
+    }).catch(() => setProblem("Could not open account storage."));
+  };
+  const exitAccount = async () => {
+    if (!account) { setShowSettings(false); setActiveMode("welcome"); return; }
+    try {
+      const connectionAtLogout = connection.current;
+      const { error } = await auth.signOut();
+      if (error) throw new Error(error.message);
+      connectionAtLogout?.repo.dispose();
+      await connectionAtLogout?.removeSnapshots();
+      await rememberAccount(null);
+      setShowSettings(false);
+      openGuest();
+      go("/resumes");
+    } catch { setProblem("Sign-out could not be completed. Please try again while online."); }
+  };
+  const importGuest = async () => {
+    const current = connection.current;
+    if (!current || !userId) throw new Error("Sign in to import guest resumes.");
+    const source = await connectRepository(null, () => {});
+    const resumes = Object.values(source.repo.state.documents);
+    source.repo.dispose();
+    if (!resumes.length) return 0;
+    if (resumes.length > 100) throw new Error("The server supports at most 100 resumes per import.");
+    const store = await db();
+    const key = scope + "guest-import";
+    const previous = await store.get("state", key);
+    const batch = previous ? JSON.parse(previous) as { batchId: string; resumes: ResumeDocument[] }
+      : { batchId: crypto.randomUUID(), resumes };
+    await store.put("state", JSON.stringify(batch), key);
+    const response = await current.repo.requestForAccount("/api/resumes/sync", {
+      method: "POST", body: JSON.stringify({ action: "import", ...batch }),
+    });
+    if (!response.ok) throw new Error("Guest import did not finish. Retry to resume the same import.");
+    await store.delete("state", key);
+    await current.repo.load();
+    return batch.resumes.length;
+  };
+  const documents = Object.values(state.documents).sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title));
+  const match = path.match(/^\/resumes\/([a-zA-Z0-9_-]+)(\/edit)?\/?$/);
+  const active = match && state.documents[match[1]];
+  const canEdit = desktop && (!offline || guest);
+  const isEditor = Boolean(active && canEdit);
+  const renaming = renameId ? state.documents[renameId] : undefined;
+  const nextOrder = Math.min(100_000, Math.max(-1, ...documents.map(doc => doc.orderIndex)) + 1);
+  const create = () => {
+    const draft = newResume("Untitled resume", nextOrder);
+    persist(draft, true);
+    go(`/resumes/${draft.id}/edit`);
+  };
+  useEffect(() => {
+    if (!active) return;
+    const editPath = /\/edit\/?$/.test(path);
+    if (!desktop && editPath) go(`/resumes/${active.id}`, true);
+    if (canEdit && !editPath) go(`/resumes/${active.id}/edit`, true);
+  }, [desktop, canEdit, path, active]);
+
+  if (!mode || loading || (mode !== "welcome" && !connection.current && !problem)) {
+    return <main className="empty"><Logo /><p role="status">Opening your workspace…</p></main>;
+  }
+  if (mode === "welcome") return <Welcome login={login} problem={problem} guest={openGuest} />;
+  const saveStatus = !saved ? "Saving on this device…" : guest ? "Saved on this device"
+    : sync === "saving" ? "Syncing…" : sync === "conflict" ? "Sync conflict"
+    : sync === "error" ? "Sync needs attention" : offline || sync === "offline" ? "Saved on this device · offline" : "Saved";
+  return <>
+    {problem && <div className="notice" role="alert">{problem} <Button onClick={() => setProblem("")}>Dismiss</Button></div>}
+    {sync === "conflict" && <div className="notice" role="status">A newer copy exists on the server. <Button onClick={() => void connection.current?.repo.preserveConflicts()}>Recover my edits as a copy</Button></div>}
+    {active ? isEditor
+      ? <Editor key={scope + active.id} doc={active} scope={scope} guest={guest} focusOnDoubleClick={prefs.inlineEditing} status={saveStatus}
+        save={persist} saveNow={saveNow} savingNow={savingNow} go={go} settings={() => setShowSettings(true)} />
+      : <PreviewPage key={scope + active.id} doc={active} scope={scope} guest={guest} canEdit={canEdit} offlineAccount={!guest && offline} go={go} />
+      : <>
+        <header className="topbar"><Logo /><div className="top-actions">
+          <span className="library-account">{guest ? "Guest" : account?.name}</span>
+          <Button iconBefore={() => <Settings size={16} />} onClick={() => setShowSettings(true)}>Settings</Button>
+        </div></header>
+        <main className="library">
+          <div className="library-heading"><div><h1>My resumes</h1>
+            {guest && <p>Saved in this browser</p>}{!guest && offline && <p>Offline · previously synced resumes</p>}</div>
+            {canEdit && <Button appearance="primary" iconBefore={() => <Plus size={16} />} onClick={create}>New resume</Button>}
+          </div>
+          {match && <div className="notice" role="status">This resume isn’t available in the current library.</div>}
+          {documents.length === 0 ? <div className="empty-state"><FileText size={28} /><h2>No resumes yet</h2>
+            <p>{canEdit ? "Create a resume to get started." : "Create a resume on desktop to see it here."}</p>
+          </div> : <div className="resume-grid">
+            {documents.map(doc => <article className="resume-card" key={doc.id}>
+              <a href={`/resumes/${doc.id}${canEdit ? "/edit" : ""}`} onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault(); go(`/resumes/${doc.id}${canEdit ? "/edit" : ""}`);
+              }} className="card-link">
+                <Thumbnail doc={doc} scope={scope} guest={guest} />
+                <div className="card-caption"><div><h2>{doc.title}</h2><p>{doc.content.description}</p></div><ArrowRight size={17} /></div>
+              </a>
+              {canEdit && <details className="card-menu"><summary aria-label={`Actions for ${doc.title}`}><Ellipsis size={19} /></summary>
+                <div><button type="button" onClick={event => {
+                    event.currentTarget.closest("details")?.removeAttribute("open");
+                    setRenameId(doc.id);
+                  }}>Rename</button>
+                  <button type="button" onClick={event => {
+                    const title = `Copy of ${doc.title}`.slice(0, 200);
+                    persist({ ...structuredClone(doc), id: crypto.randomUUID(), title, content: { ...doc.content, name: title },
+                      orderIndex: nextOrder, revision: 1 }, true);
+                    event.currentTarget.closest("details")?.removeAttribute("open");
+                  }}>Duplicate</button>
+                  <button type="button" onClick={() => {
+                    if (!window.confirm(`Delete “${doc.title}”?`)) return;
+                    connection.current?.repo.remove(doc.id);
+                    void removeAssets(scope, doc.id).catch(() => {});
+                  }}>Delete</button>
+                </div>
+              </details>}
+            </article>)}
+          </div>}
+        </main>
+      </>}
+    {renaming && <RenameDialog key={renaming.id} title={renaming.title}
+      apply={title => persist(renameResume(renaming, title))} close={() => setRenameId(undefined)} />}
+    {showSettings && <SettingsDialog close={() => setShowSettings(false)} prefs={prefs} account={account} offline={offline}
+      update={value => { setPrefs(value); void savePreferences(userId, value).catch(() => setProblem("Settings could not be saved.")); }}
+      accountAction={() => void exitAccount()} importGuest={importGuest} />}
+  </>;
+}
+
+createRoot(document.getElementById("root")!).render(<App />);
