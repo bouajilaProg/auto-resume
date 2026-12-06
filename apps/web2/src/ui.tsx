@@ -46,17 +46,36 @@ type Action = { label: string; run: () => void; destructive?: boolean };
 /** One action source for mouse, context-menu key/Shift+F10, without a visible trigger. */
 export function ActionMenu({ label, actions, children, className = "" }: { label: string; actions: Action[]; children?: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState({ x: 0, y: 0 });
   const scope = useRef<HTMLDivElement>(null);
-  const context = (event: SyntheticEvent) => { event.preventDefault(); event.stopPropagation(); scope.current?.querySelector<HTMLElement>("button, a")?.focus(); setOpen(true); };
+  const owner = useRef<HTMLElement>(null);
+  const context = (event: SyntheticEvent, point?: { x: number; y: number }) => {
+    event.preventDefault();
+    event.stopPropagation();
+    owner.current = scope.current?.querySelector<HTMLElement>("button, a") ?? null;
+    const bounds = owner.current?.getBoundingClientRect() ?? event.currentTarget.getBoundingClientRect();
+    setAnchor(point ?? { x: bounds.left, y: bounds.bottom });
+    setOpen(true);
+  };
   useEffect(() => { if (!open) return; const close = () => setOpen(false); window.addEventListener("blur", close); return () => window.removeEventListener("blur", close); }, [open]);
   if (!actions.length) return <>{children}</>;
-  return <div ref={scope} className={`action-scope ${className}`} onContextMenu={context} onKeyDown={event => {
+  return <div ref={scope} className={`action-scope ${className}`} onContextMenu={event => {
+    context(event, event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined);
+  }} onKeyDown={event => {
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) context(event);
-  }}>{children}<DropdownMenu<HTMLElement> isOpen={open} onOpenChange={({ isOpen }) => setOpen(isOpen)}
-    trigger={({ triggerRef }) => <span className="context-anchor" aria-hidden="true" ref={element => {
+  }}>{children}<DropdownMenu<HTMLElement> isOpen={open} spacing="compact" placement="bottom-start"
+    onOpenChange={({ isOpen, event }) => {
+      setOpen(isOpen);
+      if (!isOpen && event instanceof KeyboardEvent) owner.current?.focus();
+    }}
+    trigger={({ triggerRef }) => <span className="context-anchor" aria-hidden="true" style={{ left: anchor.x, top: anchor.y }} ref={element => {
       if (typeof triggerRef === "function") triggerRef(element);
       else if (triggerRef) triggerRef.current = element;
     }} />}>
-    <DropdownItemGroup title={label}>{actions.map(action => <DropdownItem key={action.label} appearance={action.destructive ? "danger" : undefined} onClick={() => { setOpen(false); action.run(); }}>{action.label}</DropdownItem>)}</DropdownItemGroup>
+    <DropdownItemGroup aria-label={label}>{actions.map(action => <DropdownItem key={action.label} appearance={action.destructive ? "danger" : undefined} onClick={() => {
+      setOpen(false);
+      owner.current?.focus();
+      action.run();
+    }}>{action.label}</DropdownItem>)}</DropdownItemGroup>
   </DropdownMenu></div>;
 }

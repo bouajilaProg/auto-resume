@@ -137,7 +137,7 @@ p[role="alert"] { color: var(--ds-text-danger); }
   --ds-listitem-hovered: none;
   --ds-listitem-pressed: none;
 }
-.context-anchor { position: absolute; inset-inline-start: 0; inset-block-end: 0; width: 1px; height: 1px; pointer-events: none; }
+.context-anchor { position: fixed; width: 1px; height: 1px; pointer-events: none; }
 @media (max-width: 1100px) {
   .editor, .editor-topbar { --outline-width: 208px; --inspector-width: 288px; }
 }
