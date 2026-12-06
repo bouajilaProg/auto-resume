@@ -44,7 +44,22 @@ next-env.d.ts
 # local notes and files
 *notes*.md
 
-# agents
-plan.md
-prompt.md
-todo.md
+# local data directory
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# env files
+.env
+.env*.local
+!.env.example
+
+/scripts/*.cjs
+
+# Turborepo workspace outputs
+**/node_modules/
+**/dist/
+**/.turbo/
+/artifacts/
+/packages/generator/.tmp-compile-*/
