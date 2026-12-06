@@ -384,14 +384,14 @@ function App() {
     return <main className="empty"><Logo /><p role="status"><Spinner label="Opening your workspace" /> Opening your workspace…</p></main>;
   }
   if (mode === "welcome") return <Welcome login={login} problem={problem} guest={openGuest} />;
-  const saveStatus = !saved ? "Saving on this device…" : guest ? "Saved on this device"
+  const saveStatus = !saved ? "Saving…" : guest ? ""
     : sync === "saving" ? "Syncing…" : sync === "conflict" ? "Sync conflict"
-    : sync === "error" ? "Sync needs attention" : offline || sync === "offline" ? "Saved on this device · offline" : "Saved";
+    : sync === "error" ? "Sync needs attention" : offline || sync === "offline" ? "Offline" : "Saved";
   return <>
     {problem && <div className="notice" role="alert"><SectionMessage appearance="error">{problem} <Button onClick={() => setProblem("")}>Dismiss</Button></SectionMessage></div>}
     {sync === "conflict" && <div className="notice" role="status"><SectionMessage appearance="warning">A newer copy exists on the server. <Button onClick={() => void connection.current?.repo.preserveConflicts()}>Recover my edits as a copy</Button></SectionMessage></div>}
     {active ? isEditor
-      ? <Editor key={scope + active.id} doc={active} scope={scope} guest={guest} focusOnDoubleClick={prefs.inlineEditing} status={saveStatus}
+      ? <Editor key={scope + active.id} doc={active} scope={scope} guest={guest} focusOnDoubleClick={prefs.inlineEditing} status={saveStatus} saveToAccount={!guest && !offline}
         save={persist} saveNow={saveNow} savingNow={savingNow} go={go} settings={() => setShowSettings(true)} />
       : <PreviewPage key={scope + active.id} doc={active} scope={scope} guest={guest} canEdit={canEdit} offlineAccount={!guest && offline} go={go} />
       : <>

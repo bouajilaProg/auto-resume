@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { DragEvent } from "react";
+import type { CSSProperties, DragEvent } from "react";
 import Button from "@atlaskit/button/default/button";
 import Textfield from "@atlaskit/textfield";
 import IconButton from "@atlaskit/button/icon/button";
@@ -12,7 +12,12 @@ import GripVertical from "@atlaskit/icon/core/drag-handle-vertical";
 import Pencil from "@atlaskit/icon/core/edit";
 import Plus from "@atlaskit/icon/core/add";
 import Redo2 from "@atlaskit/icon/core/redo";
-import Save from "@atlaskit/icon/core/cloud-arrow-up";
+import MoreIcon from "@atlaskit/icon/core/show-more-horizontal";
+import PanelLeft from "@atlaskit/icon/core/panel-left";
+import PanelRight from "@atlaskit/icon/core/panel-right";
+import { DropdownItem, DropdownItemGroup } from "@atlaskit/dropdown-menu";
+import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
+import CheckMark from "@atlaskit/icon/core/check-mark";
 import Settings from "@atlaskit/icon/core/settings";
 import Undo2 from "@atlaskit/icon/core/undo";
 import FileIcon from "@atlaskit/icon/core/file";
@@ -49,6 +54,7 @@ import { usePdf } from "./preview";
 import { PdfEditor } from "./pdf-editor";
 import { RenameDialog, renameResume } from "./rename";
 import { pin } from "./storage";
+import { PanelResize } from "./panel-resize";
 import { ActionMenu, Choice, PropertyField, useConfirmation } from "./ui";
 
 const fields: Partial<Record<EditorGroup, string[]>> = {
@@ -97,19 +103,42 @@ function Field({ field, value, error, onChange }: { field: string; value: Entry[
 }
 
 type History = { undo: ResumeDocument[]; redo: ResumeDocument[]; last: string };
-export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, saveNow, savingNow, go, settings }: {
-  doc: ResumeDocument; scope: string; guest: boolean; focusOnDoubleClick: boolean; status: string;
+export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAccount, save, saveNow, savingNow, go, settings }: {
+  doc: ResumeDocument; scope: string; guest: boolean; focusOnDoubleClick: boolean; status: string; saveToAccount: boolean;
   save: (doc: ResumeDocument) => void; saveNow: () => Promise<void>; savingNow: boolean; go: (path: string) => void; settings: () => void;
 }) {
   const confirm = useConfirmation();
   const [selection, setSelection] = useState<{ group: EditorGroup; id?: number; focusField?: string }>({ group: "profile" });
   const inspector = useRef<HTMLElement>(null);
+  const [outlineWidth, setOutlineWidth] = useState(240);
+  const [inspectorWidth, setInspectorWidth] = useState(320);
+  const [outlineHidden, setOutlineHidden] = useState(false);
+  const [inspectorHidden, setInspectorHidden] = useState(false);
+  const [workspaceWidth, setWorkspaceWidth] = useState(() => document.documentElement.clientWidth);
+  const workspace = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const editor = workspace.current;
+    if (!editor) return;
+    const observer = new ResizeObserver(() => setWorkspaceWidth(editor.clientWidth));
+    observer.observe(editor);
+    return () => observer.disconnect();
+  }, []);
+  const outlineMax = Math.max(184, Math.min(400, Math.floor(workspaceWidth * 0.30)));
+  const inspectorMax = Math.max(248, Math.min(480, Math.floor(workspaceWidth * 0.35)));
+  const leftWidth = Math.min(outlineWidth, outlineMax);
+  const rightWidth = Math.min(inspectorWidth, inspectorMax);
+  const compactDownload = rightWidth < 288;
+  const saveLabel = saveToAccount ? "Save to account" : "Save";
+  const layout = {
+    "--outline-width": outlineHidden ? "0px" : `${leftWidth}px`,
+    "--inspector-width": inspectorHidden ? "0px" : `${rightWidth}px`,
+  } as CSSProperties;
   useEffect(() => {
     if (!selection.focusField) return;
     inspector.current?.querySelector<HTMLElement>(
       `[data-resume-field="${CSS.escape(selection.focusField)}"] :is(input, textarea, select)`,
     )?.focus();
-  }, [selection]);
+  }, [selection, inspectorHidden]);
   const [drag, setDrag] = useState<DragTarget>();
   const [dropKey, setDropKey] = useState("");
   const [collapsed, setCollapsed] = useState<EditorGroup[]>([]);
@@ -162,6 +191,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
   };
   const choose = (group: EditorGroup, id?: number, focusField?: string) => {
     setSelection({ group, id, focusField });
+    if (focusField) setInspectorHidden(false);
     setPanel("item");
   };
   const deleteEntry = async (target: EditorGroup, entryId: number) => {
@@ -290,38 +320,65 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
     update(withConfig({ ...config, appearance: { ...appearance, [key]: value } }));
   const sourceOrder = ["profile", "personalInfo", ...order.flatMap(type =>
     type === "skills" ? skillOrder : [type])] as EditorGroup[];
+  const savePdf = () => { if (pdf.blob) downloadPdf(pdf.blob, doc.title); };
   return <>
     <header className="topbar editor-topbar">
-      <div className="editor-navigation">
-      <Button appearance="subtle" iconBefore={ArrowLeft} onClick={() => go("/resumes")}>My resumes</Button>
-      <div className="top-actions editor-history">
-        <IconButton appearance="subtle" label="Undo" isDisabled={!history.undo.length} onClick={() => undo()} icon={Undo2} />
-        <IconButton appearance="subtle" label="Redo" isDisabled={!history.redo.length} onClick={() => undo(true)} icon={Redo2} />
-      </div>
-      </div>
-      <div className="top-title"><Button appearance="subtle" iconAfter={Pencil} aria-label={`Rename ${doc.title}`} onClick={() => setRenaming(true)}>{doc.title}</Button></div>
-      <span className="save-status" role="status">{status}</span>
-      <div className="top-actions">
-        <Button iconBefore={Settings} onClick={settings}>Settings</Button>
-        <Button iconBefore={Save} isDisabled={savingNow} isLoading={savingNow} onClick={() => void saveNow()}>
-          {savingNow ? "Saving…" : "Save"}
+      <nav className="editor-navigation" aria-label="Document navigation">
+        <Button appearance="subtle" iconBefore={ArrowLeft} onClick={() => go("/resumes")}>My resumes</Button>
+        <IconButton appearance="subtle" label={outlineHidden ? "Show content" : "Hide content"} icon={PanelLeft}
+          aria-controls="editor-outline" aria-expanded={!outlineHidden}
+          onClick={() => setOutlineHidden(hidden => !hidden)} />
+        <span className="toolbar-divider" aria-hidden="true" />
+        <div className="editor-history" role="group" aria-label="Edit history">
+          <IconButton appearance="subtle" label="Undo" isDisabled={!history.undo.length} onClick={() => undo()} icon={Undo2} />
+          <IconButton appearance="subtle" label="Redo" isDisabled={!history.redo.length} onClick={() => undo(true)} icon={Redo2} />
+        </div>
+      </nav>
+        <div className="document-title">
+          <Button appearance="subtle" iconAfter={ChevronDown} aria-label={`Rename ${doc.title}`} aria-haspopup="dialog"
+            onClick={() => setRenaming(true)}><span title={doc.title}>{doc.title}</span></Button>
+        </div>
+      <div className="editor-actions" role="group" aria-label="Document actions" style={{ width: rightWidth }}>
+        <span className="save-status" role="status">
+          {status && <>{status === "Saved" && <CheckMark label="" size="small" />}{status}</>}
+        </span>
+        {status && <span className="toolbar-divider" aria-hidden="true" />}
+        <IconButton appearance="subtle" label={inspectorHidden ? "Show inspector" : "Hide inspector"} icon={PanelRight}
+          aria-controls="editor-inspector" aria-expanded={!inspectorHidden}
+          onClick={() => setInspectorHidden(hidden => !hidden)} />
+        <IconButton appearance="subtle" label="Settings" onClick={settings} icon={Settings} />
+        <Button aria-label={savingNow ? "Saving…" : saveLabel}
+          isDisabled={savingNow} isLoading={savingNow} onClick={() => void saveNow()}>
+          <span title={saveLabel}>{savingNow ? "Saving…" : rightWidth >= 336 ? saveLabel : "Save"}</span>
         </Button>
-        <Button appearance="primary" iconBefore={Download} isDisabled={!pdf.ready}
-          onClick={() => { if (pdf.blob) downloadPdf(pdf.blob, doc.title); }}>Download PDF</Button>
+        {compactDownload
+          ? <IconButton appearance="primary" icon={Download} label="Download PDF" isDisabled={!pdf.ready} onClick={savePdf} />
+          : <Button appearance="primary" iconBefore={Download} isDisabled={!pdf.ready} onClick={savePdf}>Download PDF</Button>}
       </div>
     </header>
     {renaming && <RenameDialog title={doc.title} apply={title => update(renameResume(doc, title))} close={() => setRenaming(false)} />}
-    <main className="editor">
-      <aside className="outline" aria-label="Resume outline">
-        <div className="outline-toolbar" role="group" aria-label="Outline sections">
-          <Button appearance="subtle" spacing="compact" onClick={() => {
-            setCollapsed(editorGroups.filter(target => target !== "profile"));
-            setSkillsCollapsed(true);
-          }}>Collapse all</Button>
-          <Button appearance="subtle" spacing="compact" onClick={() => {
-            setCollapsed([]);
-            setSkillsCollapsed(false);
-          }}>Expand all</Button>
+    <main ref={workspace} className="editor" style={layout}>
+      {!outlineHidden && <PanelResize side="left" label="Resize content" panelId="editor-outline"
+        width={leftWidth} min={184} max={outlineMax} onResize={setOutlineWidth} />}
+      {!inspectorHidden && <PanelResize side="right" label="Resize inspector" panelId="editor-inspector"
+        width={rightWidth} min={248} max={inspectorMax} onResize={setInspectorWidth} />}
+      <aside id="editor-outline" className="outline" aria-label="Resume outline" hidden={outlineHidden}>
+        <div className="outline-toolbar">
+          <h2>Content</h2>
+          <DropdownMenu placement="bottom-end" spacing="compact"
+            trigger={({ triggerRef, ...props }) => <IconButton {...props} ref={triggerRef}
+              appearance="subtle" label="Content options" icon={MoreIcon} />}>
+            <DropdownItemGroup>
+              <DropdownItem onClick={() => {
+                setCollapsed(editorGroups.filter(target => target !== "profile"));
+                setSkillsCollapsed(true);
+              }}>Collapse all</DropdownItem>
+              <DropdownItem onClick={() => {
+                setCollapsed([]);
+                setSkillsCollapsed(false);
+              }}>Expand all</DropdownItem>
+            </DropdownItemGroup>
+          </DropdownMenu>
         </div>
         <MenuGroup spacing="compact">
           {(() => {
@@ -333,7 +390,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
             const SectionIcon = sectionIcons[target];
             return <section key={target} className="outline-group">
               <div {...(sectionTarget ? dropHandlers(sectionTarget) : {})}
-                className={`outline-heading ${sectionTarget && dropKey === dragKey(sectionTarget) ? "drop-target" : ""}`}>
+                className={`outline-heading ${group === target && id === undefined ? "outline-selected" : ""} ${sectionTarget && dropKey === dragKey(sectionTarget) ? "drop-target" : ""}`}>
                 {sectionTarget && handle(sectionTarget, `Drag to reorder ${editorLabel(target)}`)}
                 {target !== "profile" && <IconButton appearance="subtle" spacing="compact" aria-expanded={expanded}
                   label={`${expanded ? "Collapse" : "Expand"} ${editorLabel(target)}`} icon={expanded ? ChevronDown : ChevronRight}
@@ -354,7 +411,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
                 const selected = group === target && id === entry.id;
                 const ContactIcon = item.type === "Website" ? GlobeIcon : item.type === "Phone" ? PhoneIcon : item.type === "Email" ? EmailIcon : LinkIcon;
                 return <div key={entry.id} {...dropHandlers(entry)}
-                  className={`outline-row ${dropKey === dragKey(entry) ? "drop-target" : ""}`}>
+                  className={`outline-row ${selected ? "outline-selected" : ""} ${dropKey === dragKey(entry) ? "drop-target" : ""}`}>
                   {handle(entry, `Drag to reorder ${entryTitle(item)}`)}
                   <ActionMenu label={`Actions for ${entryTitle(item)}`} actions={[{ label: "Delete entry", destructive: true, run: () => { void deleteEntry(target, entry.id); } }]}>
                     <ButtonItem iconBefore={target === "personalInfo" ? <ContactIcon label="" size="small" /> : <FileIcon label="" size="small" />} aria-current={selected ? "true" : undefined} onClick={() => choose(target, entry.id)}>{entryTitle(item)}</ButtonItem>
@@ -394,9 +451,11 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
             }
           }} />}
       </section>
-      <aside ref={inspector} className="inspector" aria-label="Resume inspector">
+      <aside id="editor-inspector" ref={inspector} className="inspector" aria-label="Resume inspector" hidden={inspectorHidden}>
         <Tabs id="inspector" selected={panel === "item" ? 0 : 1} onChange={index => setPanel(index === 0 ? "item" : "design")}>
-          <TabList><Tab>Details</Tab><Tab>Design</Tab></TabList>
+          <div className="inspector-toolbar">
+            <TabList><Tab>Details</Tab><Tab>Design</Tab></TabList>
+          </div>
           <TabPanel><div className="inspector-content">
           <div className="details-heading">
             {id !== undefined && entry && <p>{editorLabel(group)}</p>}
