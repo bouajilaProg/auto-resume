@@ -1,103 +1,102 @@
-
-[![GitHub stars](https://img.shields.io/github/stars/bouajilaprog/auto-resume?style=flat&logo=github)](https://github.com/bouajilaprog/auto-resume) [![Issues](https://img.shields.io/github/issues/bouajilaprog/auto-resume?style=flat&logo=github)](https://github.com/bouajilaprog/auto-resume/issues) [![License: MIT](https://img.shields.io/badge/license-MIT-brightgreen?style=flat)](LICENSE) [![Build Status](https://img.shields.io/github/actions/workflow/status/bouajilaprog/auto-resume/ci.yml?branch=main&style=flat&logo=github)](https://github.com/bouajilaprog/auto-resume/actions) [![TypeScript](https://img.shields.io/badge/TypeScript-%234785CC.svg?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/) [![npm](https://img.shields.io/npm/v/bouajila-resume-generator?style=flat&logo=npm)](https://www.npmjs.com/package/bouajila-resume-generator)
-
 # AutoResume
 
-License: MIT
+AutoResume is a resume library, desktop editor, and installable web app. Preview and download resumes on desktop and mobile. The previous functionality specification is kept in [`apps/web2/FUNCTIONAL_SPEC.md`](apps/web2/FUNCTIONAL_SPEC.md) as a reference.
 
-AutoResume is a data-driven resume manager for professionals who need multiple, tailored CVs from a single source of truth. Toggle nodes (projects, roles, skills) and generate high-quality PDFs with Typst-based rendering — no copy/paste required.
+## Workspace
 
-Table of contents
+| Package | Purpose |
+| --- | --- |
+| `apps/web2` | React/Vite frontend, Atlassian Design System, IndexedDB guest mode, and the PDF viewer |
+| `apps/api` | Effect HTTP server, Better Auth, SQLite/Drizzle, PDF storage, and health probes |
+| `packages/generator` | Local `bouajila-resume-generator`, Typst templates, browser-safe builder, schemas, and generator documentation |
+| `packages/domain` | Shared schemas, configuration, defaults, normalization, and durable resume repository |
 
-- About
-- Features
-- Technical stack
-- Setup
-- Development
-- Docker
-- Roadmap
-- Contributing
+Applications use `bouajila-resume-generator@workspace:*`. No published npm generator is resolved. The durable repository was retained in `packages/domain/resumeRepository.ts` with its existing isolation, pending-write, and conflict-recovery tests.
 
-About
+## Development and production
 
-AutoResume focuses on flexible content orchestration and reproducible, type-safe data. It stores your resume data locally by default and compiles polished PDFs using the bouajila-resume-generator + Typst.
+Use Node.js 24+ and pnpm 9.15.0 for local development with Portless. The API itself supports Node.js 22.18+. Install the Typst CLI for server PDF generation.
 
-Features
-
-- Dynamic content orchestration: include/exclude nodes (projects, skills, roles) to create role-specific CVs quickly.
-- Typst-based rendering: LaTeX-quality typesetting with faster compile times and modern syntax.
-- Local-first privacy: data persists in `localStorage` unless you explicitly export or sync it.
-- Type-safe schemas: Zod validation keeps data consistent and portable.
-- Production-ready Dockerfile: container maps to port 16000 to avoid common macOS port conflicts.
-
-Technical stack
-
-| Component   | Technology                                   |
-|-------------|-----------------------------------------------|
-| Framework   | Next.js (App Router)                         |
-| Language    | TypeScript                                   |
-| Styling     | Tailwind CSS v4                              |
-| PDF Engine  | bouajila-resume-generator (Typst-based, published package) |
-| Validation  | Zod                                          |
-
-Setup
-
-Requirements
-
-- Node.js v20.11.0 or higher
-- Typst (system-level install required for local PDF generation)
-- pnpm (preferred package manager)
-
-Local development
-
-Run the app locally:
-
-```bash
-git clone https://github.com/bouajilaprog/auto-resume.git
-cd auto-resume
+```sh
 pnpm install
+cp .env.example .env
+# Set BETTER_AUTH_SECRET to a randomly generated secret in .env.
 pnpm dev
 ```
 
-The app will be available at: http://localhost:3000
+The development app and its API are available at `https://autoresume.localhost` through the pinned Portless dev dependency. Portless assigns the web app a free port and adds a branch prefix in linked worktrees. Its first run may request `sudo` to start the HTTPS proxy and trust its local certificate authority; see the [Portless setup documentation](https://portless.sh). Check liveness at `https://autoresume.localhost/api/health/live`.
 
-Docker
+While running through Portless, development authentication and passkeys use its public URL and hostname automatically. Otherwise, configure `BETTER_AUTH_URL` and `PASSKEY_RP_ID` for your authentication client. The web process proxies `/api/*` to the API on a private local port.
 
-Build and run the container (maps to port 16000 by default):
+Use `pnpm dev:direct` to migrate and run without Portless at `http://localhost:16001`, or set `PORT` for another port. Development Docker uses this command. `PORTLESS=0 pnpm dev` also bypasses the proxy.
 
-```bash
-pnpm docker:build
-pnpm docker:run
+Relative database and storage paths resolve from the workspace root. Existing `data/app.db` and `data/resumes` remain supported. Migrations run before development starts; importing the database never migrates it.
+
+```sh
+pnpm build
+pnpm db:migrate
+pnpm start
 ```
 
-Repository roadmap
+The production server serves the built PWA and API on port 16000 by default. Set `AUTORESUME_API_ONLY=1` to serve only the API. Back up the database and PDF directory before deployment. Existing migrations, account ownership checks, request validation, and PDF storage contracts are preserved. The existing Inter font and license now live in `apps/api/assets`; Docker installs that font for server rendering.
 
-- [x] Dockerized Typst environment
-- [ ] Multi-template support (Academic vs. Industry)
-- [ ] Remote storage sync
-- [x] Hosted web version
-- [ ] Resume duplication (clone + variant workflows)
-- [ ] AI-assisted resume creation from existing data
+## Library and offline use
 
-Contributing
+- `/resumes` lists your resumes with first-page thumbnails. Open a resume to scroll its PDF, follow website links, or download it. On desktop, cards open the editor with the live PDF in the center. **Download PDF** saves the same PDF you see. Click editable PDF text to open its Details panel, or double-click to focus its field there. Rename a resume from its library menu or by clicking its editor title. Use **Save** to flush changes and the outline handles to reorder sections and entries. New entries start as drafts. Selecting an entry opens its Details panel, where you can resolve field errors and choose whether to include it in the PDF. Switch entries off to exclude them from the PDF. The desktop editor is under `/resumes/:id/edit`; on a small viewport, that link opens the preview.
+- Continue as guest to keep resumes and feature flags in this browser’s IndexedDB. For cross-device access, sign in with a Better Auth account and optionally import your guest resumes from Settings.
+- Install the app with your browser’s install command. The production build prepares the app and local Typst renderer during the first online visit. Signed-in users can choose **Make available offline** on a preview. This stores that version on the current device and requires an unexpired locally remembered session to reopen offline.
+- `pnpm build:shared` builds the domain and generator packages before frontend development.
 
-This repository is optimized for agentic workflows and automated refactoring. Please read `AGENTS.md` for contribution conventions (naming, hooks, and TypeScript rules). When adding new sections, follow the patterns in `types/resumeTypes/` and `app/sections/`.
+## Invitations and example data
 
-Next steps / tips
+Set a private `INVITE_SECRET` of at least 32 characters in `.env` to enable public signup. Run `pnpm invite person@example.com` and send the resulting token to that person. It works for that email until the next quarter-hour in `INVITE_TIME_ZONE` (default `Africa/Tunis`). At 13:19 the slot is hour 13, quarter 2. Existing users can sign in with their email, username, or passkey.
 
-1. Run `pnpm lint` and `pnpm exec tsc --noEmit` before opening a PR.
-2. If you add a new resume section, update `constants/sections.ts` and the Zod schemas in `types/resumeTypes/`.
-3. For PDF troubleshooting, verify your local Typst installation is available on PATH.
+After migrating, run `pnpm db:seed` with `SEED_EMAIL` and `SEED_PASSWORD` supplied in the process environment. It creates the account through Better Auth if needed, and inserts the examples under that account. Existing credentials and edits are preserved on rerun. Set `SEED_RESUME_FILE` to a workspace-relative or absolute path to a resume JSON file to import that resume into an existing account instead. The editor uses the Classic theme, with serif type and blue section rules. New resumes default to A4.
 
-License
+## Generator packaging and publishing
 
-MIT
+```sh
+pnpm generator:pack
+# Creates artifacts/bouajila-resume-generator-1.4.0.tgz.
+pnpm generator:publish
+# Publishes using your npm authentication.
+```
 
-Mobile installation and downloads
+Publishing is optional. Public exports are the Node compiler (`bouajila-resume-generator`), browser-safe schemas (`/types`), and browser-safe `ResumeBuilder` (`/builder`). Types derive from Zod schemas. After changing generator source, fonts, or templates, rebuild and restart the API to refresh its renderer fingerprint.
 
-- Open the app over HTTPS, then use your browser's Install app / Add to Home Screen option. In Safari on iPhone, use Share → Add to Home Screen.
-- Tap a resume to generate its saved active version. Download opens native file sharing when available (including Save to Files on iPhone); Open PDF provides a browser fallback.
-- Resume data stays in this browser's local storage. Installing the app does not transfer resumes from another phone or computer; use JSON export/import on desktop to transfer data.
-- Successful PDFs are cached locally using a SHA-256 hash of their content (up to 20 PDFs / 20 MB). Changed content generates a new PDF. Browser storage restrictions fall back to an in-memory cache; generating a new PDF still requires the server.
+## PDF storage and errors
 
-Browser behavior follows the [Web Share API](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share) and [web app installation requirements](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable).
+The API hashes canonical normalized rendering data with SHA-256; object key order is ignored and section/item array order is retained. Non-rendered metadata such as `lastUpdate` does not invalidate a PDF. Cache keys include generator code, templates, Typst version, and installed fonts. Successful results persist under owner-scoped `data/compile-cache` directories; set `PDF_CACHE_PATH` to override this location.
+
+Saved PDFs use SHA-256 filenames and reference-aware cleanup. `POST /api/compile` returns `X-Content-Hash`, `ETag`, `X-PDF-Cache`, and `X-PDF-Stored`. Errors retain `{ error: string, details?: { field, message }[] }` responses and their existing status codes. API responses include `X-Request-ID`. Typst compilation has a 30-second timeout.
+
+## Health
+
+- `GET /api/health/live`: backend liveness.
+- `GET /api/health`: readiness for backend, database, Typst, generator assets, and writable storage.
+- `GET /api/health/{backend|database|typst|generator|storage}`: individual probe results.
+
+Readiness no longer requires frontend assets. It returns 200 when all remaining probes pass or 503 when degraded. Docker uses aggregate readiness for its health check.
+
+## Verification
+
+```sh
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm test:generator
+pnpm build && pnpm test:application
+```
+
+`pnpm test` covers migrations, validation, durable repository isolation/recovery, PDF storage, and cache behavior. `pnpm test:application` exercises the production API with temporary databases and isolated HTTP cookie contexts: authentication, ownership, revisions, idempotent imports, PDF storage, logout, and absence of SPA routes. It does not launch a browser. Generator tests compile actual PDFs when Typst is installed.
+
+## Docker
+
+```sh
+pnpm docker:build
+pnpm docker:run
+# Development web and API on port 16001:
+docker compose -f docker-compose.dev.yml up --build
+```
+
+Set `BETTER_AUTH_SECRET` before running production compose. Its named volume preserves SQLite and PDFs. The entrypoint migrates, optionally seeds when `SEED_PASSWORD` is supplied, and reconciles orphaned PDFs before starting the API. Run `pnpm db:reconcile` only while the application is stopped. Docker includes workspace dependencies and Typst.
