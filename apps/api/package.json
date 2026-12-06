@@ -1,0 +1,31 @@
+{
+  "name": "@autoresume/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
+    "build": "node ../../scripts/build-server.mjs",
+    "start": "node --env-file-if-exists=../../.env dist/server.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@better-auth/passkey": "^1.7.25",
+    "better-auth": "^1.7.25",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "nanoid": "^6.0.2",
+    "zod": "^4.3.6",
+    "bouajila-resume-generator": "workspace:*",
+    "@autoresume/domain": "workspace:*",
+    "effect": "^3.0.0",
+    "@effect/platform": "^0.94.0",
+    "@effect/platform-node": "^0.104.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  }
+}
