@@ -10,7 +10,7 @@ const renders = new Map<string, Promise<Blob>>();
 export function usePdf(doc: ResumeDocument, scope: string, enabled: boolean, guest: boolean, offlineCopy?: string) {
   const resume = useMemo(() => assemble(doc), [doc]);
   const source = JSON.stringify(resume);
-  const signature = `layout-4:${source}`;
+  const signature = `layout-5:${source}`;
   const legacySource = JSON.stringify({ ...resume, appearance: configuration(doc).appearance });
   const savedSource = offlineCopy?.replace(/^layout-\d+:/, "");
   const savedSignature = savedSource === source || savedSource === legacySource ? offlineCopy : undefined;

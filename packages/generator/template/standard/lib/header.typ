@@ -22,7 +22,7 @@
       #v(13pt, weak: true)
       #let contact-row(items) = text(size: size-tiny, fill: primary-color, items.map(contact =>
         box[#icon(contact.type)#h(3pt)#if contact.type == "website" and "link" in contact {
-          link(contact.link)[#contact.link]
+          link(contact.link)[#contact.link.replace(regex("^https?://"), "")]
         } else { contact-label(contact) }]
       ).join([ #h(2pt)|#h(2pt) ]))
       #if contacts.len() > 0 {
