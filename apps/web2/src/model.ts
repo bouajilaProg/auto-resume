@@ -55,7 +55,8 @@ export const editorGroups = ["profile", "personalInfo", ...sections.filter(group
 export type EditorGroup = typeof editorGroups[number];
 export const isSkill = (group: EditorGroup): group is `skill:${SkillGroup}` => group.startsWith("skill:");
 export const skillGroup = (group: `skill:${SkillGroup}`) => group.slice(6) as SkillGroup;
-export const editorLabel = (group: EditorGroup) => isSkill(group) ? skillGroups[skillGroup(group)] : groupLabel(group);
+export const editorLabel = (group: EditorGroup) => group === "skill:languages" ? "Programming languages"
+  : isSkill(group) ? skillGroups[skillGroup(group)] : groupLabel(group);
 export const listEntries = (resume: Resume, group: EditorGroup) => isSkill(group) ? skillEntries(resume, skillGroup(group)) : entries(resume, group);
 export const entryTitle = (entry: Entry) => String(entry.jobTitle || entry.degreeName || entry.title || entry.name || entry.activityName || entry.value || "Untitled entry");
 

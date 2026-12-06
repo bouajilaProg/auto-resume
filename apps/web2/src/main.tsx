@@ -1,11 +1,21 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import Button from "@atlaskit/button/new";
+import Button from "@atlaskit/button/default/button";
 import Textfield from "@atlaskit/textfield";
-import { setGlobalTheme } from "@atlaskit/tokens";
-import { ArrowRight, Ellipsis, FileText, Plus, Settings } from "lucide-react";
+import AppProvider, { useSetColorMode } from "@atlaskit/app-provider";
+import ArrowRight from "@atlaskit/icon/core/arrow-right";
+import FileText from "@atlaskit/icon/core/file";
+import Plus from "@atlaskit/icon/core/add";
+import Settings from "@atlaskit/icon/core/settings";
+import Toggle from "@atlaskit/toggle";
+import EmptyState from "@atlaskit/empty-state";
+import Spinner from "@atlaskit/spinner";
+import SectionMessage from "@atlaskit/section-message";
+import "@atlaskit/css-reset";
 import { emptyRepository, storageScope, type RepositoryState, type ResumeDocument, type SyncState } from "@autoresume/domain/resumeRepository";
+import { ResumeDraftSchema } from "@autoresume/domain/draft";
+import { ResumeConfigSchema } from "@autoresume/domain/config";
 import { auth, sessionAccount } from "./auth";
 import { Editor } from "./editor";
 import { newResume } from "./model";
@@ -14,8 +24,8 @@ import { RenameDialog, renameResume } from "./rename";
 import { connectRepository, db, getAccount, getMode, getPreferences, rememberAccount, removeAssets, savePreferences, setMode,
   type Account, type Preferences } from "./storage";
 import "./style.css";
+import { ActionMenu, Choice, ConfirmationProvider, Dialog, PropertyField, useConfirmation } from "./ui";
 
-void setGlobalTheme({ light: "light", dark: "dark", colorMode: "light" });
 
 type Connection = Awaited<ReturnType<typeof connectRepository>>;
 type Mode = "welcome" | "guest" | "account";
@@ -35,7 +45,7 @@ const initialRoute = () => {
 initialRoute();
 
 function Logo() {
-  return <span className="wordmark"><span className="brand-mark"><FileText size={17} /></span>AutoResume</span>;
+  return <span className="wordmark"><span className="brand-mark"><FileText label="" /></span>AutoResume</span>;
 }
 
 function Welcome({ login, problem, guest }: { login: (account: Account) => void; problem: string; guest: () => void }) {
@@ -69,14 +79,14 @@ function Welcome({ login, problem, guest }: { login: (account: Account) => void;
       <h1>{signup ? "Create an account" : "Open your resume workspace"}</h1>
       <p>Sign in to access your resumes across devices, or continue with resumes stored in this browser.</p>
       <form onSubmit={authenticate}>
-        {signup && <label className="field" htmlFor="name"><span>Name</span><Textfield id="name" name="name" autoComplete="name" /></label>}
-        <label className="field" htmlFor="identity"><span>{signup ? "Email" : "Email or username"}</span>
-          <Textfield id="identity" name="identity" type={signup ? "email" : "text"} autoComplete="username" isRequired maxLength={254} />
-        </label>
-        {signup && <label className="field" htmlFor="invitation"><span>Invitation token</span>
-          <Textfield id="invitation" name="invitation" autoComplete="off" spellCheck={false} isRequired maxLength={43} />
-        </label>}
-        <label className="field" htmlFor="password"><span>Password</span><Textfield id="password" name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} isRequired minLength={8} /></label>
+        {signup && <PropertyField name="name" label="Name">{props => <Textfield {...props} name="name" autoComplete="name" />}</PropertyField>}
+        <PropertyField name="identity" label={signup ? "Email" : "Email or username"}>{props =>
+          <Textfield {...props} name="identity" type={signup ? "email" : "text"} autoComplete="username" isRequired maxLength={254} />
+        }</PropertyField>
+        {signup && <PropertyField name="invitation" label="Invitation token">{props =>
+          <Textfield {...props} name="invitation" autoComplete="off" spellCheck={false} isRequired maxLength={43} />
+        }</PropertyField>}
+        <PropertyField name="password" label="Password">{props => <Textfield {...props} name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} isRequired minLength={8} />}</PropertyField>
         <Button type="submit" appearance="primary" isDisabled={busy}>{signup ? "Create account" : "Sign in"}</Button>
       </form>
       <div className="welcome-actions">
@@ -84,23 +94,50 @@ function Welcome({ login, problem, guest }: { login: (account: Account) => void;
         <Button appearance="subtle" onClick={() => { setSignup(!signup); setError(""); }}>{signup ? "Back to sign in" : "Create an account"}</Button>
       </div>
       <div className="guest-choice"><Button onClick={guest}>Continue as guest</Button></div>
-      {(error || problem) && <p role="alert">{error || problem}</p>}
+      {(error || problem) && <div className="notice" role="alert"><SectionMessage appearance="error">{error || problem}</SectionMessage></div>}
     </main>
   </>;
+}
+
+function parseThemeChoice(value: string | null) {
+  return value === "light" || value === "dark" ? value : "auto";
+}
+
+function readThemeChoice() {
+  try { return parseThemeChoice(localStorage.getItem("autoresume.theme")); }
+  catch { return "auto" as const; }
+}
+
+function exportResume(doc: ResumeDocument) {
+  const { title, content, configs, activeConfigId } = doc;
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, title, content, configs, activeConfigId }, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${title}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function SettingsDialog({ close, prefs, update, account, accountAction, importGuest, offline }: {
   close: () => void; prefs: Preferences; update: (value: Preferences) => void;
   account: Account | null; accountAction: () => void; importGuest: () => Promise<number>; offline: boolean;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const confirm = useConfirmation();
+  const [colorMode, setThemeChoice] = useState(readThemeChoice);
+  const setColorMode = useSetColorMode();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} onClose={close} aria-labelledby="settings-title">
-    <h2 id="settings-title">Settings</h2>
+  return <Dialog title="Settings" close={close}>
+    <PropertyField name="appearance" label="Appearance">{props => <Choice {...props} value={colorMode}
+      options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "auto", label: "Use system setting" }]}
+      onChange={value => {
+        const theme = parseThemeChoice(value);
+        setThemeChoice(theme);
+        setColorMode(theme);
+        try { localStorage.setItem("autoresume.theme", theme); } catch { /* Browser storage may be disabled. */ }
+      }} />}</PropertyField>
     <section><h3>Feature flags</h3>
-      <label className="check"><input type="checkbox" role="switch" checked={prefs.inlineEditing}
+      <label className="check"><Toggle id="inline-editing" isChecked={prefs.inlineEditing}
         onChange={event => update({ inlineEditing: event.target.checked })} /> Focus fields on double-click</label>
       <p>Double-click editable text in the PDF to focus its field in the Details panel.</p>
       <Button appearance="subtle" onClick={() => update({ inlineEditing: true })}>Reset feature flags</Button>
@@ -110,7 +147,7 @@ function SettingsDialog({ close, prefs, update, account, accountAction, importGu
         <Button onClick={accountAction}>{account ? "Sign out" : "Sign in"}</Button>
         {account && !offline && <>
           <Button isDisabled={busy} onClick={async () => {
-            if (!window.confirm("Copy resumes from this browser’s guest library into your account?")) return;
+            if (!await confirm("Copy resumes from this browser’s guest library into your account?")) return;
             setBusy(true);
             try { const count = await importGuest(); setMessage(count ? `Imported ${count} resumes.` : "There are no guest resumes to import."); }
             catch (error) { setMessage(String(error instanceof Error ? error.message : error)); }
@@ -127,12 +164,13 @@ function SettingsDialog({ close, prefs, update, account, accountAction, importGu
         </>}
       </div>
     </section>
-    {message && <p role="status">{message}</p>}
-    <form method="dialog"><Button type="submit" appearance="primary">Done</Button></form>
-  </dialog>;
+    {message && <div className="notice" role="status"><SectionMessage>{message}</SectionMessage></div>}
+    <Button appearance="primary" onClick={close}>Done</Button>
+  </Dialog>;
 }
 
 function App() {
+  const confirm = useConfirmation();
   const path = useSyncExternalStore(listenLocation, pathname);
   const desktop = useSyncExternalStore(listenDesktop, () => desktopQuery.matches);
   const [mode, setActiveMode] = useState<Mode>();
@@ -308,6 +346,24 @@ function App() {
   const documents = Object.values(state.documents).sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title));
   const match = path.match(/^\/resumes\/([a-zA-Z0-9_-]+)(\/edit)?\/?$/);
   const active = match && state.documents[match[1]];
+  const importFile = useRef<HTMLInputElement>(null);
+  const importResume = async (file: File) => {
+    try {
+      if (file.size > 10_000_000) throw new Error("Resume data must be under 10 MB.");
+      const data = JSON.parse(await file.text());
+      if (data?.version !== 1 || typeof data.title !== "string" || !data.title.trim() ||
+          data.title.length > 200 || !Array.isArray(data.configs) || data.configs.length === 0) {
+        throw new Error("Choose a valid AutoResume JSON export.");
+      }
+      const content = ResumeDraftSchema.parse(data.content);
+      const configs = ResumeConfigSchema.array().parse(data.configs);
+      if (!configs.some(config => config.id === data.activeConfigId)) throw new Error("The active configuration is missing.");
+      persist({ id: crypto.randomUUID(), title: data.title, content, configs, activeConfigId: data.activeConfigId,
+        revision: 1, orderIndex: nextOrder }, true);
+    } catch {
+      setProblem("Could not import this file. Choose a valid AutoResume JSON export under 10 MB.");
+    }
+  };
   const canEdit = desktop && (!offline || guest);
   const isEditor = Boolean(active && canEdit);
   const renaming = renameId ? state.documents[renameId] : undefined;
@@ -325,15 +381,15 @@ function App() {
   }, [desktop, canEdit, path, active]);
 
   if (!mode || loading || (mode !== "welcome" && !connection.current && !problem)) {
-    return <main className="empty"><Logo /><p role="status">Opening your workspace…</p></main>;
+    return <main className="empty"><Logo /><p role="status"><Spinner label="Opening your workspace" /> Opening your workspace…</p></main>;
   }
   if (mode === "welcome") return <Welcome login={login} problem={problem} guest={openGuest} />;
   const saveStatus = !saved ? "Saving on this device…" : guest ? "Saved on this device"
     : sync === "saving" ? "Syncing…" : sync === "conflict" ? "Sync conflict"
     : sync === "error" ? "Sync needs attention" : offline || sync === "offline" ? "Saved on this device · offline" : "Saved";
   return <>
-    {problem && <div className="notice" role="alert">{problem} <Button onClick={() => setProblem("")}>Dismiss</Button></div>}
-    {sync === "conflict" && <div className="notice" role="status">A newer copy exists on the server. <Button onClick={() => void connection.current?.repo.preserveConflicts()}>Recover my edits as a copy</Button></div>}
+    {problem && <div className="notice" role="alert"><SectionMessage appearance="error">{problem} <Button onClick={() => setProblem("")}>Dismiss</Button></SectionMessage></div>}
+    {sync === "conflict" && <div className="notice" role="status"><SectionMessage appearance="warning">A newer copy exists on the server. <Button onClick={() => void connection.current?.repo.preserveConflicts()}>Recover my edits as a copy</Button></SectionMessage></div>}
     {active ? isEditor
       ? <Editor key={scope + active.id} doc={active} scope={scope} guest={guest} focusOnDoubleClick={prefs.inlineEditing} status={saveStatus}
         save={persist} saveNow={saveNow} savingNow={savingNow} go={go} settings={() => setShowSettings(true)} />
@@ -341,43 +397,45 @@ function App() {
       : <>
         <header className="topbar"><Logo /><div className="top-actions">
           <span className="library-account">{guest ? "Guest" : account?.name}</span>
-          <Button iconBefore={() => <Settings size={16} />} onClick={() => setShowSettings(true)}>Settings</Button>
+          <Button iconBefore={Settings} onClick={() => setShowSettings(true)}>Settings</Button>
         </div></header>
         <main className="library">
           <div className="library-heading"><div><h1>My resumes</h1>
             {guest && <p>Saved in this browser</p>}{!guest && offline && <p>Offline · previously synced resumes</p>}</div>
-            {canEdit && <Button appearance="primary" iconBefore={() => <Plus size={16} />} onClick={create}>New resume</Button>}
+            {canEdit && <div className="top-actions">
+              <input ref={importFile} type="file" accept=".json,application/json" hidden onChange={event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void importResume(file);
+              }} />
+              <Button onClick={() => importFile.current?.click()}>Import JSON</Button>
+              <Button appearance="primary" iconBefore={Plus} onClick={create}>New resume</Button>
+            </div>}
           </div>
-          {match && <div className="notice" role="status">This resume isn’t available in the current library.</div>}
-          {documents.length === 0 ? <div className="empty-state"><FileText size={28} /><h2>No resumes yet</h2>
-            <p>{canEdit ? "Create a resume to get started." : "Create a resume on desktop to see it here."}</p>
-          </div> : <div className="resume-grid">
+          {match && <div className="notice" role="status"><SectionMessage>This resume isn’t available in the current library.</SectionMessage></div>}
+          {documents.length === 0 ? <EmptyState header="No resumes yet"
+            description={canEdit ? "Create a resume to get started." : "Create a resume on desktop to see it here."} /> : <div className="resume-grid">
             {documents.map(doc => <article className="resume-card" key={doc.id}>
+              <ActionMenu label={`Actions for ${doc.title}`} actions={[{ label: "Export JSON", run: () => exportResume(doc) }, ...(canEdit ? [
+                { label: "Rename", run: () => setRenameId(doc.id) },
+                { label: "Duplicate", run: () => {
+                  const title = `Copy of ${doc.title}`.slice(0, 200);
+                  persist({ ...structuredClone(doc), id: crypto.randomUUID(), title, content: { ...doc.content, name: title }, orderIndex: nextOrder, revision: 1 }, true);
+                } },
+                { label: "Delete", destructive: true, run: () => { void (async () => {
+                  if (!await confirm(`Delete “${doc.title}”?`)) return;
+                  connection.current?.repo.remove(doc.id);
+                  void removeAssets(scope, doc.id).catch(() => {});
+                })(); } },
+              ] : [])]}>
               <a href={`/resumes/${doc.id}${canEdit ? "/edit" : ""}`} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault(); go(`/resumes/${doc.id}${canEdit ? "/edit" : ""}`);
               }} className="card-link">
                 <Thumbnail doc={doc} scope={scope} guest={guest} />
-                <div className="card-caption"><div><h2>{doc.title}</h2><p>{doc.content.description}</p></div><ArrowRight size={17} /></div>
+                <div className="card-caption"><div><h2>{doc.title}</h2><p>{doc.content.description}</p></div><ArrowRight label="" /></div>
               </a>
-              {canEdit && <details className="card-menu"><summary aria-label={`Actions for ${doc.title}`}><Ellipsis size={19} /></summary>
-                <div><button type="button" onClick={event => {
-                    event.currentTarget.closest("details")?.removeAttribute("open");
-                    setRenameId(doc.id);
-                  }}>Rename</button>
-                  <button type="button" onClick={event => {
-                    const title = `Copy of ${doc.title}`.slice(0, 200);
-                    persist({ ...structuredClone(doc), id: crypto.randomUUID(), title, content: { ...doc.content, name: title },
-                      orderIndex: nextOrder, revision: 1 }, true);
-                    event.currentTarget.closest("details")?.removeAttribute("open");
-                  }}>Duplicate</button>
-                  <button type="button" onClick={() => {
-                    if (!window.confirm(`Delete “${doc.title}”?`)) return;
-                    connection.current?.repo.remove(doc.id);
-                    void removeAssets(scope, doc.id).catch(() => {});
-                  }}>Delete</button>
-                </div>
-              </details>}
+              </ActionMenu>
             </article>)}
           </div>}
         </main>
@@ -390,4 +448,4 @@ function App() {
   </>;
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<AppProvider defaultColorMode={readThemeChoice()}><ConfirmationProvider><App /></ConfirmationProvider></AppProvider>);

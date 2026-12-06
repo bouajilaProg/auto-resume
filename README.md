@@ -80,6 +80,16 @@ Readiness no longer requires frontend assets. It returns 200 when all remaining 
 
 ## Verification
 
+### Application design system
+
+The web app uses official Atlaskit controls and icons. `AppProvider` in `apps/web2/src/main.tsx` initializes the ADS color, typography, spacing, shape, and motion themes. It follows the system color scheme; Settings also offers light and dark modes. `apps/web2/src/ui.tsx` composes application-specific property fields, action menus, and confirmation dialogs. Application layout uses semantic ADS CSS tokens in `style.css`; PDF.js and the Typst templates own document appearance independently.
+
+The editor keeps a 56px toolbar, 240px outline, and 320px inspector, with narrower panels on small desktop viewports. Entry action menus support right-click, Shift+F10, and a visible menu button. Deleting an entry removes its references from every configuration and remains undoable. Programming languages and spoken languages have distinct labels.
+
+Compatibility decisions: the selected top-level Atlaskit components declare React 19 support, but some transitive dependencies still declare older React peers. The newer `navigation-system` currently declares React 18 only, so the outline uses official `@atlaskit/menu` items (deprecated upstream) pending a compatible replacement. Resume dates remain text fields because the schema permits partial dates and “Present”; calendar selection would narrow existing data semantics. Atlassian Sans is used when installed locally, otherwise ADS typography tokens supply system fonts. No proprietary font is downloaded or redistributed.
+
+### Commands
+
 ```sh
 pnpm typecheck
 pnpm lint

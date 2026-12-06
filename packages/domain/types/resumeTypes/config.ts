@@ -19,6 +19,7 @@ export const ResumeConfigSchema = z.object({
   lastUpdate: z.string().optional(),
   appearance: ResumeAppearanceSchema.optional(),
   sectionOrder: z.array(SectionTypeSchema),
+  skillOrder: z.array(z.enum(["languages", "technologies", "softSkills"])).max(3).optional(),
   selectedItems: z.object({
     personalInfo: z.array(z.number()),
     education: z.array(z.number()),

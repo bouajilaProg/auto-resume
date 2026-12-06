@@ -1,8 +1,34 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DragEvent } from "react";
-import Button from "@atlaskit/button/new";
+import Button from "@atlaskit/button/default/button";
 import Textfield from "@atlaskit/textfield";
-import { ArrowLeft, ArrowUp, ArrowDown, ChevronDown, CircleAlert, Download, GripVertical, Pencil, Plus, Redo2, Save, Settings, Undo2 } from "lucide-react";
+import IconButton from "@atlaskit/button/icon/button";
+import ArrowLeft from "@atlaskit/icon/core/arrow-left";
+import ChevronDown from "@atlaskit/icon/core/chevron-down";
+import ChevronRight from "@atlaskit/icon/core/chevron-right";
+import CircleAlert from "@atlaskit/icon/core/status-error";
+import Download from "@atlaskit/icon/core/download";
+import GripVertical from "@atlaskit/icon/core/drag-handle-vertical";
+import Pencil from "@atlaskit/icon/core/edit";
+import Plus from "@atlaskit/icon/core/add";
+import Redo2 from "@atlaskit/icon/core/redo";
+import Save from "@atlaskit/icon/core/cloud-arrow-up";
+import Settings from "@atlaskit/icon/core/settings";
+import Undo2 from "@atlaskit/icon/core/undo";
+import FileIcon from "@atlaskit/icon/core/file";
+import PersonIcon from "@atlaskit/icon/core/person";
+import BriefcaseIcon from "@atlaskit/icon/core/briefcase";
+import CodeIcon from "@atlaskit/icon/core/angle-brackets";
+import EmailIcon from "@atlaskit/icon/core/email";
+import PhoneIcon from "@atlaskit/icon/core/phone";
+import LinkIcon from "@atlaskit/icon/core/link";
+import GlobeIcon from "@atlaskit/icon/core/globe";
+import Tabs, { Tab, TabList, TabPanel } from "@atlaskit/tabs";
+import TextArea from "@atlaskit/textarea";
+import { Checkbox } from "@atlaskit/checkbox";
+import { ButtonItem, MenuGroup } from "@atlaskit/menu";
+import SectionMessage from "@atlaskit/section-message";
+import Spinner from "@atlaskit/spinner";
 import { DEFAULT_CONFIG } from "@autoresume/domain/config";
 import { DEFAULT_RESUME } from "@autoresume/domain/defaults";
 import type { ResumeDocument } from "@autoresume/domain/resumeRepository";
@@ -15,6 +41,7 @@ import { usePdf } from "./preview";
 import { PdfEditor } from "./pdf-editor";
 import { RenameDialog, renameResume } from "./rename";
 import { pin } from "./storage";
+import { ActionMenu, Choice, PropertyField, useConfirmation } from "./ui";
 
 const fields: Partial<Record<EditorGroup, string[]>> = {
   profile: ["name", "location", "description"],
@@ -32,22 +59,22 @@ const label = (field: string) => {
   return spaced[0].toUpperCase() + spaced.slice(1);
 };
 const longFields = ["summary", "description", "highlights"];
-type DragTarget = { type: "section"; section: SectionTypeValue } | { type: "entry"; group: EditorGroup; id: number };
+const sectionIcon = (group: EditorGroup) => group === "profile" || group === "personalInfo" ? PersonIcon
+  : group === "work_experience" ? BriefcaseIcon : isSkill(group) || group === "project" ? CodeIcon
+    : group === "languages" ? GlobeIcon : FileIcon;
+type DragTarget = { type: "skill"; group: EditorGroup } | { type: "section"; section: SectionTypeValue } | { type: "entry"; group: EditorGroup; id: number };
 
 function Field({ field, value, error, onChange }: { field: string; value: Entry[string]; error?: string; onChange: (value: string | string[]) => void }) {
-  const errorId = useId();
   const options = field === "type" ? CONTACT_TYPES : field === "degreeType" ? ["BS", "MS", "PhD"]
     : field === "proficiency" ? PROFICIENCY_LEVELS : undefined;
   const text = Array.isArray(value) ? value.join("\n") : String(value ?? "");
-  const validation = error ? { "aria-invalid": true, "aria-describedby": errorId } : {};
-  return <div className="item-field" data-resume-field={field}><label className="field">
-    <span>{label(field)}{field === "highlights" && <small> (one per line)</small>}</span>
-    {options ? <select {...validation} value={text} onChange={event => onChange(event.target.value)}>
-      {options.map(item => <option key={item}>{item}</option>)}
-    </select> : longFields.includes(field) ? <textarea {...validation} value={text} rows={field === "highlights" ? 4 : 3}
+  return <div className={`item-field ${field === "startDate" || field === "endDate" ? "date-field" : ""}`} data-resume-field={field}>
+    <PropertyField name={field} label={`${label(field)}${field === "highlights" ? " (one per line)" : ""}`} error={error}>{validation =>
+    options ? <Choice {...validation} value={text} onChange={onChange} options={options.map(value => ({ value, label: value }))} />
+    : longFields.includes(field) ? <TextArea {...validation} isInvalid={Boolean(error)} value={text} minimumRows={field === "highlights" ? 4 : 3}
       onChange={event => onChange(field === "highlights" ? event.target.value.split("\n") : event.target.value)} />
-      : <Textfield {...validation} isInvalid={Boolean(error)} value={text} type="text" onChange={event => onChange(event.currentTarget.value)} />}
-  </label>{error && <span className="field-error" id={errorId}>{error}</span>}</div>;
+      : <Textfield {...validation} isInvalid={Boolean(error)} value={text} type="text" onChange={event => onChange(event.currentTarget.value)} />
+    }</PropertyField></div>;
 }
 
 type History = { undo: ResumeDocument[]; redo: ResumeDocument[]; last: string };
@@ -55,6 +82,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
   doc: ResumeDocument; scope: string; guest: boolean; focusOnDoubleClick: boolean; status: string;
   save: (doc: ResumeDocument) => void; saveNow: () => Promise<void>; savingNow: boolean; go: (path: string) => void; settings: () => void;
 }) {
+  const confirm = useConfirmation();
   const [selection, setSelection] = useState<{ group: EditorGroup; id?: number; focusField?: string }>({ group: "profile" });
   const inspector = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -117,6 +145,23 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
     setSelection({ group, id, focusField });
     setPanel("item");
   };
+  const deleteEntry = async (target: EditorGroup, entryId: number) => {
+    if (!await confirm("Delete this entry from all versions?")) return;
+    const configs = doc.configs.map(version => {
+      const next = structuredClone(version);
+      if (isSkill(target)) {
+        const key = skillGroup(target);
+        next.selectedItems.skills[key] = next.selectedItems.skills[key].filter(item => item !== entryId);
+        if (next.itemOrder) next.itemOrder.skills[key] = next.itemOrder.skills[key].filter(item => item !== entryId);
+      } else if (target !== "profile") {
+        next.selectedItems[target] = next.selectedItems[target].filter(item => item !== entryId);
+        if (next.itemOrder) next.itemOrder[target] = next.itemOrder[target].filter(item => item !== entryId);
+      }
+      return next;
+    });
+    update({ ...doc, configs, content: replaceEntries(doc.content, target, listEntries(doc.content, target).filter(item => item.id !== entryId)) });
+    choose(target);
+  };
   const changeField = (target: EditorGroup, entryId: number | undefined, field: string, value: string | string[]) => {
     const content = target === "profile" ? { ...doc.content, personalInfo: {
       ...DEFAULT_RESUME.personalInfo!, ...doc.content.personalInfo, [field]: value,
@@ -176,21 +221,14 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
     const next = reorder(ids, item, destination);
     if (next) changeSelection(target, included(target), doc, next);
   };
-  const moveItem = (direction: number) => {
-    if (id === undefined) return;
-    const items = arranged(group);
-    const target = items[items.findIndex(item => item.id === id) + direction];
-    if (target) reorderEntry(group, id, Number(target.id));
-  };
   const reorderSection = (section: SectionTypeValue, destination: SectionTypeValue) => {
     const next = reorder(order, section, destination);
     if (next) update(withConfig({ ...config, sectionOrder: next }));
   };
-  const moveSection = (section: SectionTypeValue, offset: number) => {
-    const destination = order[order.indexOf(section) + offset];
-    if (destination) reorderSection(section, destination);
-  };
-  const dragKey = (target: DragTarget) => target.type === "section" ? target.section : `${target.group}:${target.id}`;
+  const skillOrder = [...new Set([...(config.skillOrder ?? []).map(key => `skill:${key}` as EditorGroup), ...editorGroups.filter(isSkill)])];
+  const [skillsCollapsed, setSkillsCollapsed] = useState(false);
+  const dragKey = (target: DragTarget) => target.type === "section" ? target.section
+    : target.type === "skill" ? target.group : `${target.group}:${target.id}`;
   const handle = (target: DragTarget, title: string) => <span className="drag-handle" title={title} aria-hidden="true" draggable
     onDragStart={event => {
       event.stopPropagation();
@@ -198,7 +236,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
       event.dataTransfer.setData("text/plain", dragKey(target));
       setDrag(target);
     }}
-    onDragEnd={() => { setDrag(undefined); setDropKey(""); }}><GripVertical size={15} /></span>;
+    onDragEnd={() => { setDrag(undefined); setDropKey(""); }}><GripVertical label="" size="small" /></span>;
   const dropHandlers = (target: DragTarget) => {
     const compatible = drag && drag.type === target.type && (drag.type !== "entry" || target.type !== "entry" || drag.group === target.group);
     return {
@@ -220,6 +258,10 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
         event.stopPropagation();
         if (drag.type === "section" && target.type === "section") reorderSection(drag.section, target.section);
         if (drag.type === "entry" && target.type === "entry") reorderEntry(target.group, drag.id, target.id);
+        if (drag.type === "skill" && target.type === "skill") {
+          const next = reorder(skillOrder, drag.group, target.group);
+          if (next) update(withConfig({ ...config, skillOrder: next.filter(isSkill).map(skillGroup) }));
+        }
         setDrag(undefined);
         setDropKey("");
       },
@@ -228,76 +270,88 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
   const changeAppearance = <Key extends Exclude<keyof ResumeAppearance, "theme">>(key: Key, value: ResumeAppearance[Key]) =>
     update(withConfig({ ...config, appearance: { ...appearance, [key]: value } }));
   const sourceOrder = ["profile", "personalInfo", ...order.flatMap(type =>
-    type === "skills" ? editorGroups.filter(isSkill) : [type])] as EditorGroup[];
+    type === "skills" ? skillOrder : [type])] as EditorGroup[];
   return <>
-    <header className="topbar">
-      <Button appearance="subtle" iconBefore={() => <ArrowLeft size={16} />} onClick={() => go("/resumes")}>My resumes</Button>
+    <header className="topbar editor-topbar">
+      <div className="editor-navigation">
+      <Button appearance="subtle" iconBefore={ArrowLeft} onClick={() => go("/resumes")}>My resumes</Button>
       <div className="top-actions editor-history">
-        <button type="button" aria-label="Undo" disabled={!history.undo.length} onClick={() => undo()}><Undo2 size={17} /></button>
-        <button type="button" aria-label="Redo" disabled={!history.redo.length} onClick={() => undo(true)}><Redo2 size={17} /></button>
+        <IconButton appearance="subtle" label="Undo" isDisabled={!history.undo.length} onClick={() => undo()} icon={Undo2} />
+        <IconButton appearance="subtle" label="Redo" isDisabled={!history.redo.length} onClick={() => undo(true)} icon={Redo2} />
       </div>
-      <button type="button" className="top-title rename-title" aria-label={`Rename ${doc.title}`} onClick={() => setRenaming(true)}>
-        <span>{doc.title}</span><Pencil size={14} />
-      </button>
+      </div>
+      <div className="top-title"><Button appearance="subtle" iconAfter={Pencil} aria-label={`Rename ${doc.title}`} onClick={() => setRenaming(true)}>{doc.title}</Button></div>
       <span className="save-status" role="status">{status}</span>
       <div className="top-actions">
-        <Button iconBefore={() => <Settings size={16} />} onClick={settings}>Settings</Button>
-        <Button iconBefore={() => <Save size={16} />} isDisabled={savingNow} onClick={() => void saveNow()}>
+        <Button iconBefore={Settings} onClick={settings}>Settings</Button>
+        <Button iconBefore={Save} isDisabled={savingNow} isLoading={savingNow} onClick={() => void saveNow()}>
           {savingNow ? "Saving…" : "Save"}
         </Button>
-        <Button appearance="primary" iconBefore={() => <Download size={16} />} isDisabled={!pdf.ready}
+        <Button appearance="primary" iconBefore={Download} isDisabled={!pdf.ready}
           onClick={() => { if (pdf.blob) downloadPdf(pdf.blob, doc.title); }}>Download PDF</Button>
       </div>
     </header>
     {renaming && <RenameDialog title={doc.title} apply={title => update(renameResume(doc, title))} close={() => setRenaming(false)} />}
     <main className="editor">
       <aside className="outline" aria-label="Resume outline">
-        <div className="outline-title"><h2>Resume outline</h2></div>
-        <div className="outline-groups">
-          {sourceOrder.map(target => {
-            const section = isSkill(target) ? "skills" : target;
-            const sectionTarget: DragTarget | undefined = section === "profile" || section === "personalInfo"
-              ? undefined : { type: "section", section };
+        <MenuGroup spacing="compact">
+          {(() => {
+            const renderGroup = (target: EditorGroup) => {
+            const sectionTarget: DragTarget | undefined = isSkill(target) ? { type: "skill", group: target }
+              : target === "profile" || target === "personalInfo" ? undefined : { type: "section", section: target };
             const items = arranged(target);
             const expanded = !collapsed.includes(target);
+            const SectionIcon = sectionIcon(target);
             return <section key={target} className="outline-group">
               <div {...(sectionTarget ? dropHandlers(sectionTarget) : {})}
                 className={`outline-heading ${sectionTarget && dropKey === dragKey(sectionTarget) ? "drop-target" : ""}`}>
                 {sectionTarget && handle(sectionTarget, `Drag to reorder ${editorLabel(target)}`)}
-                {items.length > 0 && <button type="button" className="outline-expand" aria-expanded={expanded}
-                  aria-label={`${expanded ? "Collapse" : "Expand"} ${editorLabel(target)}`}
-                  onClick={() => setCollapsed(groups => expanded ? [...groups, target] : groups.filter(group => group !== target))}>
-                  <ChevronDown size={14} />
-                </button>}
-                <button type="button" className={`outline-section-label ${group === target && id === undefined ? "is-selected" : ""}`}
-                  onClick={() => choose(target)}>{editorLabel(target)}</button>
-                {target !== "profile" && <button type="button" aria-label={`Add to ${editorLabel(target)}`}
-                  onClick={() => add(target)}><Plus size={15} /></button>}
+                {target !== "profile" && <IconButton appearance="subtle" spacing="compact" aria-expanded={expanded}
+                  label={`${expanded ? "Collapse" : "Expand"} ${editorLabel(target)}`} icon={expanded ? ChevronDown : ChevronRight}
+                  onClick={() => setCollapsed(groups => expanded ? [...groups, target] : groups.filter(group => group !== target))} />}
+                <div className="outline-section-label"><ButtonItem iconBefore={["certification", "extracurricular", "hobbies"].includes(target) ? undefined : <SectionIcon label="" size="small" />} aria-current={group === target && id === undefined ? "true" : undefined}
+                  onClick={() => choose(target)}>{editorLabel(target)}</ButtonItem></div>
+                {target !== "profile" && <IconButton appearance="subtle" spacing="compact" label={`Add to ${editorLabel(target)}`}
+                  onClick={() => add(target)} icon={Plus} />}
               </div>
               {expanded && items.map(item => {
                 const entry = { type: "entry", group: target, id: Number(item.id) } as const;
                 const hasErrors = Object.keys(itemErrors(target, item)).length > 0;
                 const enabled = !hasErrors && included(target).includes(entry.id);
                 const selected = group === target && id === entry.id;
+                const ContactIcon = item.type === "Website" ? GlobeIcon : item.type === "Phone" ? PhoneIcon : item.type === "Email" ? EmailIcon : LinkIcon;
                 return <div key={entry.id} {...dropHandlers(entry)}
-                  className={`outline-row ${selected ? "outline-row-selected" : ""} ${dropKey === dragKey(entry) ? "drop-target" : ""}`}>
+                  className={`outline-row ${dropKey === dragKey(entry) ? "drop-target" : ""}`}>
                   {handle(entry, `Drag to reorder ${entryTitle(item)}`)}
-                  <button type="button" className="outline-entry" aria-current={selected ? "true" : undefined}
-                    onClick={() => choose(target, entry.id)}>{entryTitle(item)}</button>
-                  {hasErrors && <span className="outline-error" title="Needs attention"><CircleAlert size={13} aria-label="Needs attention" /></span>}
-                  <input type="checkbox" aria-label={`Include ${entryTitle(item)}`} checked={enabled}
-                    onChange={event => toggleInclusion(target, item, event.target.checked)} />
+                  <ActionMenu label={`Actions for ${entryTitle(item)}`} actions={[{ label: "Delete entry", destructive: true, run: () => { void deleteEntry(target, entry.id); } }]}>
+                    <ButtonItem iconBefore={target === "personalInfo" ? <ContactIcon label="" size="small" /> : undefined} aria-current={selected ? "true" : undefined} onClick={() => choose(target, entry.id)}>{entryTitle(item)}</ButtonItem>
+                  </ActionMenu>
+                  {hasErrors ? <span className="outline-error"><CircleAlert size="small" label="Needs attention" /></span> : <Checkbox label="" aria-label={`Include ${entryTitle(item)}`} isChecked={enabled}
+                    onChange={event => toggleInclusion(target, item, event.target.checked)} />}
                 </div>;
               })}
             </section>;
-          })}
-        </div>
+            };
+            const skillsTarget: DragTarget = { type: "section", section: "skills" };
+            return [renderGroup("profile"), renderGroup("personalInfo"), ...order.map(target => target === "skills"
+              ? <section key="skills" className="outline-group">
+                <div {...dropHandlers(skillsTarget)} className={`outline-heading ${dropKey === "skills" ? "drop-target" : ""}`}>
+                  {handle(skillsTarget, "Drag to reorder Skills")}
+                  <IconButton appearance="subtle" spacing="compact" aria-expanded={!skillsCollapsed}
+                    label={skillsCollapsed ? "Expand Skills" : "Collapse Skills"}
+                    icon={skillsCollapsed ? ChevronRight : ChevronDown} onClick={() => setSkillsCollapsed(!skillsCollapsed)} />
+                  <div className="outline-section-label"><ButtonItem onClick={() => setSkillsCollapsed(!skillsCollapsed)}>Skills</ButtonItem></div>
+                </div>
+                {!skillsCollapsed && <div className="skill-groups">{skillOrder.map(renderGroup)}</div>}
+              </section> : renderGroup(target))];
+          })()}
+        </MenuGroup>
       </aside>
       <section className="editor-stage" aria-label="Resume editing canvas">
-        {pdf.error ? <div className="notice" role="alert">
+        {pdf.error ? <div className="notice" role="alert"><SectionMessage appearance="error">
           {pdf.blob ? "Showing the last successful PDF. " : ""}{pdf.error}
           <Button spacing="compact" onClick={pdf.retry}>Retry</Button>
-        </div> : !pdf.ready && <p className="notice" role="status">{pdf.blob ? "Updating PDF…" : "Preparing PDF…"}</p>}
+        </SectionMessage></div> : !pdf.ready && <p className="notice" role="status"><Spinner size="small" label="Rendering PDF" />{pdf.blob ? "Updating PDF…" : "Preparing PDF…"}</p>}
         {pdf.current && <PdfEditor blob={pdf.current.blob} resume={pdf.current.resume} title={doc.title}
           groups={sourceOrder} fields={fields} focusOnDoubleClick={focusOnDoubleClick}
           choose={(target, item, field) => {
@@ -307,87 +361,58 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, save, sa
           }} />}
       </section>
       <aside ref={inspector} className="inspector" aria-label="Resume inspector">
-        <div className="inspector-tabs">
-          <Button isSelected={panel === "item"} onClick={() => setPanel("item")} iconBefore={() => <Pencil size={15} />}>Details</Button>
-          <Button isSelected={panel === "design"} onClick={() => setPanel("design")} iconBefore={() => <Settings size={15} />}>Design</Button>
-        </div>
-        {panel === "design" ? <>
-          <h2>Document style</h2>
-          {([
-            ["paper", "Page size", { "us-letter": "US Letter", a4: "A4" }],
-            ["textSize", "Text size", { small: "Small", regular: "Regular", large: "Large" }],
-            ["spacing", "Spacing", { tight: "Tight", regular: "Regular", relaxed: "Relaxed" }],
-          ] as const).map(([key, title, options]) => <label className="field" key={key}><span>{title}</span>
-            <select value={appearance[key]} onChange={event => changeAppearance(key, event.target.value as ResumeAppearance[typeof key])}>
-              {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-            </select>
-          </label>)}
-          <h2>Resume details</h2>
-          <Button iconBefore={() => <Pencil size={14} />} onClick={() => setRenaming(true)}>Rename resume</Button>
-          <label className="field"><span>Library description</span><textarea value={doc.content.description}
-            onChange={event => update({ ...doc, content: { ...doc.content, description: event.target.value } }, "description")} /></label>
-          {!guest && <>
-            <Button isDisabled={!pdf.ready} onClick={() => {
-              if (!pdf.blob) return;
-              void pin(scope, doc.id, pdf.signature, pdf.blob)
-                .then(() => { setPinStatus("Available offline on this device."); void navigator.storage?.persist?.(); })
-                .catch(() => setPinStatus("Could not save this PDF for offline use."));
-            }}>Make available offline</Button>
-            {pinStatus && <p role="status">{pinStatus}</p>}
-          </>}
-        </> : <>
+        <Tabs id="inspector" selected={panel === "item" ? 0 : 1} onChange={index => setPanel(index === 0 ? "item" : "design")}>
+          <TabList><Tab>Details</Tab><Tab>Design</Tab></TabList>
+          <TabPanel><div className="inspector-content">
           <div className="details-heading">
             {id !== undefined && entry && <p>{editorLabel(group)}</p>}
             <h2>{id !== undefined && entry ? entryTitle(entry) : editorLabel(group)}</h2>
           </div>
           {entry ? <>
-            {id !== undefined && <div className="details-state">
-              <span className={`item-state ${!invalid && included(group).includes(id) ? "item-state-included" : ""}`}>
-                {!invalid && included(group).includes(id) ? "Included" : "Draft"}
-              </span>
-              <label className="check"><input type="checkbox" checked={!invalid && included(group).includes(id)}
-                disabled={invalid} aria-describedby={invalid ? "item-validation" : undefined}
-                onChange={event => toggleInclusion(group, entry, event.target.checked)} /> Include in PDF</label>
+            {id !== undefined && !invalid && <div className="details-state">
+              <Checkbox label="Include in PDF" isChecked={!invalid && included(group).includes(id)}
+                isDisabled={invalid} aria-describedby={invalid ? "item-validation" : undefined}
+                onChange={event => toggleInclusion(group, entry, event.target.checked)} />
             </div>}
-            {invalid && <div className="item-validation" id="item-validation" role="status">
-              <CircleAlert size={17} />
+            {invalid && <div className="item-validation" id="item-validation" role="status"><SectionMessage appearance="error">
               <div><strong>{id === undefined ? "Profile needs attention" : "This item needs attention"}</strong>
                 <p>{id === undefined ? "Fix the highlighted fields to show your profile in the PDF." : "Fix the highlighted fields before including this item in the PDF."}</p>
               </div>
-            </div>}
-            {(fields[group] ?? ["name"]).map(field => <Field key={field} field={field} value={entry[field]} error={errors[field]}
-              onChange={value => changeField(group, id, field, value)} />)}
-            {id !== undefined && <>
-              <div className="item-actions">
-                <button type="button" aria-label="Move entry up" onClick={() => moveItem(-1)}><ArrowUp size={16} /></button>
-                <button type="button" aria-label="Move entry down" onClick={() => moveItem(1)}><ArrowDown size={16} /></button>
-                <Button appearance="subtle" onClick={() => {
-                  if (!window.confirm("Delete this entry from all versions?")) return;
-                  const configs = doc.configs.map(version => {
-                    const next = structuredClone(version);
-                    if (isSkill(group)) {
-                      const key = skillGroup(group);
-                      next.selectedItems.skills[key] = next.selectedItems.skills[key].filter(item => item !== id);
-                      if (next.itemOrder) next.itemOrder.skills[key] = next.itemOrder.skills[key].filter(item => item !== id);
-                    } else if (group !== "profile") {
-                      next.selectedItems[group] = next.selectedItems[group].filter(item => item !== id);
-                      if (next.itemOrder) next.itemOrder[group] = next.itemOrder[group].filter(item => item !== id);
-                    }
-                    return next;
-                  });
-                  update({ ...doc, configs, content: replaceEntries(doc.content, group, list.filter(item => item.id !== id)) });
-                  choose(group);
-                }}>Delete entry</Button>
-              </div>
-            </>}
+            </SectionMessage></div>}
+            <div className="property-fields">{(fields[group] ?? ["name"]).map(field => <Field key={field} field={field} value={entry[field]} error={errors[field]}
+              onChange={value => changeField(group, id, field, value)} />)}</div>
           </> : <>
-            <Button iconBefore={() => <Plus size={16} />} onClick={() => add(group)}>Add entry</Button>
-            {(isSkill(group) || sections.includes(group as SectionTypeValue)) && <div className="item-actions">
-              <button type="button" aria-label="Move section up" onClick={() => moveSection(isSkill(group) ? "skills" : group as SectionTypeValue, -1)}><ArrowUp size={16} /></button>
-              <button type="button" aria-label="Move section down" onClick={() => moveSection(isSkill(group) ? "skills" : group as SectionTypeValue, 1)}><ArrowDown size={16} /></button>
-            </div>}
+            <Button iconBefore={Plus} onClick={() => add(group)}>Add entry</Button>
+            <div className="section-entries">{arranged(group).map(item =>
+              <ButtonItem key={Number(item.id)} onClick={() => choose(group, Number(item.id))}>{entryTitle(item)}</ButtonItem>
+            )}</div>
           </>}
-        </>}
+          </div></TabPanel>
+          <TabPanel><div className="inspector-content">
+            <h2>Document style</h2>
+            {([
+              ["paper", "Page size", { "us-letter": "US Letter", a4: "A4" }],
+              ["textSize", "Text size", { small: "Small", regular: "Regular", large: "Large" }],
+              ["spacing", "Spacing", { tight: "Tight", regular: "Regular", relaxed: "Relaxed" }],
+            ] as const).map(([key, title, options]) => <PropertyField key={key} name={key} label={title}>{props =>
+              <Choice {...props} value={appearance[key]} onChange={value => changeAppearance(key, value as ResumeAppearance[typeof key])}
+                options={Object.entries(options).map(([value, label]) => ({ value, label }))} />
+            }</PropertyField>)}
+            <h2>Resume details</h2>
+            <Button iconBefore={Pencil} onClick={() => setRenaming(true)}>Rename resume</Button>
+            <PropertyField label="Library description" name="description">{props => <TextArea {...props} value={doc.content.description}
+              onChange={event => update({ ...doc, content: { ...doc.content, description: event.target.value } }, "description")} />}</PropertyField>
+            {!guest && <>
+              <Button isDisabled={!pdf.ready} onClick={() => {
+                if (!pdf.blob) return;
+                void pin(scope, doc.id, pdf.signature, pdf.blob)
+                  .then(() => { setPinStatus("Available offline on this device."); void navigator.storage?.persist?.(); })
+                  .catch(() => setPinStatus("Could not save this PDF for offline use."));
+              }}>Make available offline</Button>
+              {pinStatus && <p role="status">{pinStatus}</p>}
+            </>}
+          </div></TabPanel>
+        </Tabs>
       </aside>
     </main>
   </>;

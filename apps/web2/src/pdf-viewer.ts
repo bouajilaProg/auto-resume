@@ -24,7 +24,7 @@ export async function thumbnail(blob: Blob) {
   } finally { await task.destroy(); }
 }
 
-export async function openPdf(blob: Blob, outer: HTMLDivElement, inner: HTMLDivElement, active: () => boolean, position = { left: 0, top: 0 }) {
+export async function openPdf(blob: Blob, outer: HTMLDivElement, inner: HTMLDivElement, active: () => boolean, position = { left: 0, top: 0 }, initialScale = "page-width") {
   const task = await load(blob);
   try {
     const pdf = await task.promise;
@@ -35,7 +35,7 @@ export async function openPdf(blob: Blob, outer: HTMLDivElement, inner: HTMLDivE
       annotationMode: 1 });
     links.setViewer(viewer);
     const fit = () => {
-      viewer.currentScaleValue = "page-width";
+      viewer.currentScaleValue = initialScale;
       requestAnimationFrame(() => { if (active()) outer.scrollTo(position); });
     };
     eventBus.on("pagesinit", fit);
@@ -43,7 +43,11 @@ export async function openPdf(blob: Blob, outer: HTMLDivElement, inner: HTMLDivE
     viewer.setDocument(pdf);
     return {
       dispose() { eventBus.off("pagesinit", fit); inner.replaceChildren(); void task.destroy(); },
-      zoom(direction: number) { viewer.updateScale({ steps: direction }); },
+      scale(value: string) { viewer.currentScaleValue = value; },
+      zoom(direction: number) {
+        viewer.updateScale({ steps: direction });
+        return String(viewer.currentScale);
+      },
     };
   } catch (error) { await task.destroy(); throw error; }
 }

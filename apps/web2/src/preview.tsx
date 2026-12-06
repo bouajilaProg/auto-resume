@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Button from "@atlaskit/button/new";
-import { ArrowLeft, Download, Minus, Plus } from "lucide-react";
+import Button from "@atlaskit/button/default/button";
+import IconButton from "@atlaskit/button/icon/button";
+import ArrowLeft from "@atlaskit/icon/core/arrow-left";
+import Download from "@atlaskit/icon/core/download";
+import Minus from "@atlaskit/icon/core/minus";
+import Plus from "@atlaskit/icon/core/add";
+import Spinner from "@atlaskit/spinner";
+import SectionMessage from "@atlaskit/section-message";
 import type { ResumeDocument } from "@autoresume/domain/resumeRepository";
 import { assemble, configuration } from "./model";
 import { compilePdf, downloadPdf } from "./pdf";
@@ -73,14 +79,27 @@ export function Thumbnail({ doc, scope, guest }: { doc: ResumeDocument; scope: s
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [blob, doc.id, scope, signature, guest, ready]);
   return <div ref={ref} className="thumbnail" aria-hidden="true">
-    {image && ready ? <img src={image} alt="" /> : <div className="paper-placeholder"><strong>{doc.content.personalInfo?.name || doc.title}</strong><span /><span /><span /></div>}
+    {image && ready ? <img src={image} alt="" width={190} height={246} /> : <div className="paper-placeholder"><Spinner size="small" label="Preparing thumbnail" /></div>}
   </div>;
 }
 
 export function Viewer({ blob, label }: { blob: Blob; label: string }) {
   const container = useRef<HTMLDivElement>(null);
   const viewer = useRef<HTMLDivElement>(null);
-  const zoom = useRef<(direction: number) => void>(null);
+  const controls = useRef<{ scale: (value: string) => void; zoom: (direction: number) => string }>(null);
+  const scale = useRef("page-width");
+  const [preset, setPreset] = useState<"1" | "page-width" | "custom">("page-width");
+  const [ready, setReady] = useState(false);
+  const chooseScale = (value: "1" | "page-width") => {
+    scale.current = value;
+    controls.current?.scale(value);
+    setPreset(value);
+  };
+  const step = (direction: number) => {
+    if (!controls.current) return;
+    scale.current = controls.current.zoom(direction);
+    setPreset("custom");
+  };
   const scrollPosition = useRef({ left: 0, top: 0 });
   const [error, setError] = useState("");
   useLayoutEffect(() => {
@@ -92,23 +111,28 @@ export function Viewer({ blob, label }: { blob: Blob; label: string }) {
     const position = scrollPosition.current;
     void modules().then(async module => {
       if (!active) return;
-      const result = await module.openPdf(blob, outer, inner, () => active, position);
+      const result = await module.openPdf(blob, outer, inner, () => active, position, scale.current);
       if (!result) return;
       if (!active) { result.dispose(); return; }
       dispose = result.dispose;
-      zoom.current = result.zoom;
+      controls.current = result;
+      setReady(true);
     }).catch(() => { if (active) setError("This PDF could not be displayed. You can still download it."); });
     return () => {
       if (dispose) scrollPosition.current = { left: outer.scrollLeft, top: outer.scrollTop };
       active = false;
       dispose?.();
-      zoom.current = null;
+      controls.current = null;
     };
   }, [blob]);
   return <div className="pdf-viewer">
-    <div className="viewer-tools">
-      <button type="button" aria-label="Zoom out" onClick={() => zoom.current?.(-1)}><Minus size={17} /></button>
-      <button type="button" aria-label="Zoom in" onClick={() => zoom.current?.(1)}><Plus size={17} /></button>
+    <div className="viewer-tools" role="group" aria-label="PDF zoom">
+      <Button spacing="compact" appearance="subtle" isSelected={preset === "1"} aria-pressed={preset === "1"}
+        isDisabled={!ready} onClick={() => chooseScale("1")}>100%</Button>
+      <Button spacing="compact" appearance="subtle" isSelected={preset === "page-width"} aria-pressed={preset === "page-width"}
+        isDisabled={!ready} onClick={() => chooseScale("page-width")}>Fit width</Button>
+      <IconButton appearance="subtle" label="Zoom out" isDisabled={!ready} onClick={() => step(-1)} icon={Minus} />
+      <IconButton appearance="subtle" label="Zoom in" isDisabled={!ready} onClick={() => step(1)} icon={Plus} />
     </div>
     {error && <p role="alert">{error}</p>}
     <div ref={container} className="viewer-scroll" tabIndex={0} aria-label={label}><div ref={viewer} className="pdfViewer" /></div>
@@ -135,11 +159,11 @@ export function PreviewPage({ doc, scope, guest, canEdit, offlineAccount, go }: 
   }, [doc.id, scope, offlineAccount, pdf.source, pdf.legacySource]);
   return <>
     <header className="topbar">
-      <Button appearance="subtle" iconBefore={() => <ArrowLeft size={16} />} onClick={() => go("/resumes")}>My resumes</Button>
+      <Button appearance="subtle" iconBefore={ArrowLeft} onClick={() => go("/resumes")}>My resumes</Button>
       <strong className="top-title">{doc.title}</strong>
       <div className="top-actions">
         {canEdit && <Button onClick={() => go(`/resumes/${doc.id}/edit`)}>Edit</Button>}
-        <Button appearance="primary" iconBefore={() => <Download size={16} />} isDisabled={!pdf.ready}
+        <Button appearance="primary" iconBefore={Download} isDisabled={!pdf.ready}
           onClick={() => { if (pdf.blob) downloadPdf(pdf.blob, doc.title); }}>Download PDF</Button>
       </div>
     </header>
@@ -156,8 +180,8 @@ export function PreviewPage({ doc, scope, guest, canEdit, offlineAccount, go }: 
       {pinError && <p role="alert">{pinError}</p>}
       {!available ? <p className="empty" role="status">Connect to open this resume. It hasn’t been saved for offline use on this device.</p>
         : <>
-          {pdf.error && <div className="notice" role="alert">{pdf.blob && "Showing the last successful preview. "}{pdf.error} <Button onClick={pdf.retry}>Retry</Button></div>}
-          {!pdf.ready && !pdf.error && <p className="notice" role="status">{pdf.blob ? "Updating preview…" : "Preparing preview…"}</p>}
+          {pdf.error && <div className="notice" role="alert"><SectionMessage appearance="error">{pdf.blob && "Showing the last successful preview. "}{pdf.error} <Button onClick={pdf.retry}>Retry</Button></SectionMessage></div>}
+          {!pdf.ready && !pdf.error && <p className="notice" role="status"><Spinner size="small" label="Rendering PDF" />{pdf.blob ? "Updating preview…" : "Preparing preview…"}</p>}
           {pdf.blob && <Viewer blob={pdf.blob} label={`${doc.title} PDF preview`} />}
         </>}
     </main>
