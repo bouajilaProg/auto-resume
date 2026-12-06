@@ -1,0 +1,171 @@
+{
+  "personalInfo": {
+    "name": "Imed Eddine",
+    "location": "Tunis, Tunisia",
+    "description": "Aspiring Software Engineer with a focus on building efficient, user-centric web applications. Passionate about clean code, algorithmic problem solving, and staying up-to-date with the latest JavaScript frameworks.",
+    "contact": [
+      {
+        "id": 1766695671060,
+        "type": "Phone",
+        "value": "+216 28 747 707"
+      },
+      {
+        "id": 1766695671061,
+        "type": "Email",
+        "value": "imed.dev@gmail.com"
+      },
+      {
+        "id": 1766695671062,
+        "type": "GitHub",
+        "value": "github.com/imed-dev"
+      }
+    ],
+    "hobbies": [
+      "Competitive Programming",
+      "Tech Blogging",
+      "Strategic Gaming"
+    ]
+  },
+  "sections": [
+    {
+      "type": "education",
+      "body": [
+        {
+          "id": 1,
+          "degreeType": "BS",
+          "degreeName": "Computer Science",
+          "institution": "Higher Institute of Technological Studies (ISET)",
+          "startDate": "2022",
+          "endDate": "2025",
+          "highlights": [
+            "Major in Software Engineering",
+            "Academic Excellence Award 2024"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "work_experience",
+      "body": [
+        {
+          "id": 1,
+          "jobTitle": "Front-End Intern",
+          "company": "Smart Solution Tech",
+          "location": "Tunis",
+          "startDate": "06-2024",
+          "endDate": "09-2024",
+          "highlights": [
+            "Redesigned the client dashboard using React and Tailwind CSS.",
+            "Improved page load speed by 25% through image optimization and lazy loading."
+          ]
+        }
+      ]
+    },
+    {
+      "type": "project",
+      "body": [
+        {
+          "title": "Tunisia Event Hub",
+          "summary": "A community-driven platform where users can post and find local cultural events.",
+          "highlights": [
+            "Built a full-stack platform for local event discovery."
+          ],
+          "tools": "React, Node.js, Express, MongoDB",
+          "projectLink": "https://eventhub.tn",
+          "id": 1
+        }
+      ]
+    },
+    {
+      "type": "skills",
+      "body": {
+        "languages": [
+          {
+            "id": 1,
+            "name": "JavaScript",
+            "type": "LANG"
+          },
+          {
+            "id": 2,
+            "name": "Python",
+            "type": "LANG"
+          },
+          {
+            "id": 3,
+            "name": "SQL",
+            "type": "LANG"
+          }
+        ],
+        "softSkills": [
+          {
+            "id": 1,
+            "name": "Critical Thinking",
+            "type": "SOFT"
+          },
+          {
+            "id": 2,
+            "name": "Collaborative Teamwork",
+            "type": "SOFT"
+          },
+          {
+            "id": 3,
+            "name": "Adaptability",
+            "type": "SOFT"
+          }
+        ]
+      }
+    },
+    {
+      "type": "extracurricular",
+      "body": [
+        {
+          "id": 1,
+          "activityName": "Coding Club Lead",
+          "startDate": "2023",
+          "endDate": "2024"
+        }
+      ]
+    },
+    {
+      "type": "certification",
+      "body": [
+        {
+          "id": 1,
+          "name": "Meta Front-End Developer Certificate",
+          "issuingOrganization": "Coursera",
+          "issueDate": "2024"
+        }
+      ]
+    },
+    {
+      "type": "languages",
+      "body": [
+        {
+          "name": "French",
+          "proficiency": "Intermediate",
+          "id": 2
+        },
+        {
+          "name": "English",
+          "proficiency": "Fluent",
+          "id": 3
+        },
+        {
+          "name": "Arabic",
+          "proficiency": "Native",
+          "id": 4
+        }
+      ]
+    },
+    {
+      "type": "hobbies",
+      "body": [
+        {
+          "name": "Chess",
+          "description": "Actively participating in local tournaments and analyzing grandmaster games.",
+          "id": 1
+        }
+      ]
+    }
+  ]
+}

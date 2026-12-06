@@ -1,0 +1,64 @@
+{
+  "name": "bouajila-resume-generator",
+  "version": "1.4.0",
+  "description": "Generate PDF resumes from structured data using Typst",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
+    "./types": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/types/index.js"
+    },
+    "./builder": {
+      "types": "./dist/src/compiler/blocks/ResumeBuilder.d.ts",
+      "import": "./dist/src/compiler/blocks/ResumeBuilder.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "template",
+    "README.md"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "pnpm build",
+    "typecheck": "tsc --noEmit",
+    "dev": "tsc --watch --preserveWatchOutput",
+    "dev:watch": "pnpm dev",
+    "docs": "pnpm --prefix docs start",
+    "docs:build": "pnpm --prefix docs build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "example": "tsx src/dev.ts"
+  },
+  "keywords": [
+    "resume",
+    "pdf",
+    "typst",
+    "cv",
+    "generator"
+  ],
+  "author": "bouajila",
+  "license": "ISC",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "execa": "^9.6.1",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.3",
+    "@vitest/ui": "^4.0.18",
+    "nodemon": "^3.1.11",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  }
+}
