@@ -18,17 +18,17 @@
       details.push(text(size: size-tiny, fill: primary-color, link(linkUrl)[#display]))
     }
     pad(left: 9pt)[
-      #set block(spacing: 4pt)
+      #set block(spacing: 6pt * density)
       #grid(columns: (1fr, auto), column-gutter: 9pt, align: (top + left, top + right),
         [#text(weight: 700, title)#if titleRole != "" { h(5pt) + titleRole }
           #if summary != none and summary != "" { linebreak() + summary }],
         stack(dir: ttb, spacing: 1pt, ..details))
       #if highlights != () and highlights != none and highlights != "" {
         let items = if type(highlights) == str { (highlights,) } else { highlights }
-        list(..items, tight: true, spacing: 2pt, indent: 0em, body-indent: 0.4em)
+        list(..items, tight: true, spacing: 0.65em * density, indent: 0em, body-indent: 0.4em)
       }
       #if tags != () and tags != none and tags != "" {
-        block(above: 2pt, below: 0pt, text(size: size-tiny, fill: primary-color,
+        block(above: 4pt * density, below: 0pt, text(size: size-tiny, fill: primary-color,
           if type(tags) == str { tags } else { tags.join(" • ") }))
       }
     ]
