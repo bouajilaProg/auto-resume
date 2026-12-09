@@ -37,10 +37,7 @@ export function FileMenu({ scope, documents, onNew, onLibrary, onOpen, onImport,
   }} trigger={({ triggerRef, ...props }) =>
     <Button {...props} ref={triggerRef} appearance="subtle" isSelected={false} iconAfter={ChevronDown} aria-label="AutoResume file menu">
       <span className="editor-wordmark">
-        <svg className="editor-brand-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M1.5 20.5 9 5.5l7.5 15M4.5 14.5h9M13 13.5l8-8m-4.5 0H21V10"
-            stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <span className="brand-mark" aria-hidden="true" />
         autoresume
       </span>
     </Button>}>

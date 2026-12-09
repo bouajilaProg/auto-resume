@@ -17,7 +17,13 @@ h3 { font: var(--ds-font-heading-xsmall); }
 :focus-visible { outline: 2px solid var(--ds-border-focused); outline-offset: var(--ds-space-025); }
 .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--ds-space-150); min-height: var(--app-header-height); padding: var(--ds-space-100) var(--ds-space-200); background: var(--surface); border-bottom: 1px solid var(--line); }
 .wordmark { display: inline-flex; gap: var(--ds-space-100); align-items: center; font: var(--ds-font-heading-small); white-space: nowrap; }
-.brand-mark { display: grid; place-items: center; color: var(--ds-icon-brand); }
+.brand-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: var(--ds-icon-brand);
+  mask: url("/autoresume-mark.svg") center / contain no-repeat;
+}
 .top-actions, .dialog-actions, .item-actions { display: flex; align-items: center; gap: var(--ds-space-100); }
 .topbar > .top-actions:last-child { margin-inline-start: auto; }
 .top-title { margin-inline-end: auto; min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -164,7 +170,6 @@ p[role="alert"] { color: var(--ds-text-danger); }
   display: inline-flex; align-items: center; gap: var(--ds-space-075);
   font: var(--ds-font-heading-xsmall); color: var(--ds-text);
 }
-.editor-brand-mark { flex: none; color: var(--ds-icon-brand); }
 .editor-actions {
   justify-self: end; justify-content: space-between; min-width: 0;
   margin-inline-end: calc(-1 * var(--ds-space-200)); padding-inline: var(--ds-space-200);

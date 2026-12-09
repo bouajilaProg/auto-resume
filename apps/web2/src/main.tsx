@@ -5,7 +5,6 @@ import Button from "@atlaskit/button/default/button";
 import Textfield from "@atlaskit/textfield";
 import AppProvider, { useSetColorMode } from "@atlaskit/app-provider";
 import ArrowRight from "@atlaskit/icon/core/arrow-right";
-import FileText from "@atlaskit/icon/core/file";
 import Plus from "@atlaskit/icon/core/add";
 import Settings from "@atlaskit/icon/core/settings";
 import Toggle from "@atlaskit/toggle";
@@ -46,7 +45,7 @@ const initialRoute = () => {
 initialRoute();
 
 function Logo() {
-  return <span className="wordmark"><span className="brand-mark"><FileText label="" /></span>AutoResume</span>;
+  return <span className="wordmark"><span className="brand-mark" aria-hidden="true" />AutoResume</span>;
 }
 
 function Welcome({ login, problem, guest }: { login: (account: Account) => void; problem: string; guest: () => void }) {
