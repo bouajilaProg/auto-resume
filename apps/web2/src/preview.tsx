@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
+import { DropdownItem, DropdownItemGroup } from "@atlaskit/dropdown-menu";
+import { DropdownMenu } from "@atlaskit/dropdown-menu/dropdown-menu";
+import ChevronDown from "@atlaskit/icon/core/chevron-down";
 import ArrowLeft from "@atlaskit/icon/core/arrow-left";
 import Download from "@atlaskit/icon/core/download";
 import Minus from "@atlaskit/icon/core/minus";
@@ -88,17 +91,17 @@ export function Viewer({ blob, label }: { blob: Blob; label: string }) {
   const viewer = useRef<HTMLDivElement>(null);
   const controls = useRef<{ scale: (value: string) => void; zoom: (direction: number) => string }>(null);
   const scale = useRef("page-width");
-  const [preset, setPreset] = useState<"1" | "page-width" | "custom">("page-width");
+  const [zoomLevel, setZoomLevel] = useState("page-width");
   const [ready, setReady] = useState(false);
   const chooseScale = (value: "1" | "page-width") => {
     scale.current = value;
     controls.current?.scale(value);
-    setPreset(value);
+    setZoomLevel(value);
   };
   const step = (direction: number) => {
     if (!controls.current) return;
     scale.current = controls.current.zoom(direction);
-    setPreset("custom");
+    setZoomLevel(scale.current);
   };
   const scrollPosition = useRef({ left: 0, top: 0 });
   const [error, setError] = useState("");
@@ -131,12 +134,18 @@ export function Viewer({ blob, label }: { blob: Blob; label: string }) {
       <div ref={container} className="viewer-scroll" tabIndex={0} aria-label={label}><div ref={viewer} className="pdfViewer" /></div>
     </div>
     <div className="viewer-tools" role="group" aria-label="PDF zoom">
-      <Button spacing="compact" appearance="subtle" isSelected={preset === "1"} aria-pressed={preset === "1"}
-        isDisabled={!ready} onClick={() => chooseScale("1")}>100%</Button>
-      <Button spacing="compact" appearance="subtle" isSelected={preset === "page-width"} aria-pressed={preset === "page-width"}
-        isDisabled={!ready} onClick={() => chooseScale("page-width")}>Fit width</Button>
-      <IconButton appearance="subtle" label="Zoom out" isDisabled={!ready} onClick={() => step(-1)} icon={Minus} />
-      <IconButton appearance="subtle" label="Zoom in" isDisabled={!ready} onClick={() => step(1)} icon={Plus} />
+      <IconButton appearance="subtle" spacing="compact" label="Zoom out" isDisabled={!ready} onClick={() => step(-1)} icon={Minus} />
+      <DropdownMenu placement="top" spacing="compact"
+        trigger={({ triggerRef, ...props }) => <Button {...props} ref={triggerRef} appearance="subtle"
+          spacing="compact" iconAfter={ChevronDown} aria-label="Zoom level" isDisabled={!ready}>
+          {zoomLevel === "page-width" ? "Fit width" : `${Math.round(Number(zoomLevel) * 100)}%`}
+        </Button>}>
+        <DropdownItemGroup>
+          <DropdownItem isSelected={zoomLevel === "page-width"} onClick={() => chooseScale("page-width")}>Fit width</DropdownItem>
+          <DropdownItem isSelected={zoomLevel === "1"} onClick={() => chooseScale("1")}>100%</DropdownItem>
+        </DropdownItemGroup>
+      </DropdownMenu>
+      <IconButton appearance="subtle" spacing="compact" label="Zoom in" isDisabled={!ready} onClick={() => step(1)} icon={Plus} />
     </div>
   </div>;
 }
