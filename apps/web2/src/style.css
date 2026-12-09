@@ -100,6 +100,14 @@ p[role="alert"] { color: var(--ds-text-danger); }
 .details-state { margin-block: var(--ds-space-150); }
 .property-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--ds-space-150); }
 .item-field { grid-column: 1 / -1; min-width: 0; }
+.highlights-field { border: 0; padding: 0; margin: var(--ds-space-100) 0 0; min-inline-size: 0; }
+.highlights-field legend { padding: 0; color: var(--muted); font: var(--ds-font-body-small); font-weight: 600; }
+.highlights-help { margin: var(--ds-space-050) 0 var(--ds-space-100); color: var(--muted); font: var(--ds-font-body-small); }
+.highlight-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ds-space-150); }
+.highlight-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ds-space-050) var(--ds-space-100); }
+.highlight-bullet { padding-top: var(--ds-space-100); color: var(--muted); }
+.highlight-actions { grid-column: 2; display: flex; justify-content: flex-end; }
+.highlight-add { margin-top: var(--ds-space-100); }
 .property-fields { row-gap: var(--ds-space-050); }
 .inspector-content > button + div { margin-top: var(--ds-space-100); }
 .date-field { border: 0; margin: 0; padding: 0; min-inline-size: 0; }

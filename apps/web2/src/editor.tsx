@@ -55,6 +55,7 @@ import { RenameDialog, renameResume } from "./rename";
 import { pin } from "./storage";
 import { PanelResize } from "./panel-resize";
 import { DateField } from "./date-field";
+import { HighlightsField } from "./highlights-field";
 import { ActionMenu, Choice, PropertyField, useConfirmation } from "./ui";
 
 const fields: Partial<Record<EditorGroup, string[]>> = {
@@ -72,7 +73,7 @@ const label = (field: string) => {
   const spaced = field.replace(/([A-Z])/g, " $1").toLowerCase();
   return spaced[0].toUpperCase() + spaced.slice(1);
 };
-const longFields = ["summary", "description", "highlights"];
+const longFields = ["summary", "description"];
 const sectionIcons: Record<EditorGroup, typeof FileIcon> = {
   profile: PersonIcon,
   personalInfo: EmailIcon,
@@ -90,6 +91,9 @@ const sectionIcons: Record<EditorGroup, typeof FileIcon> = {
 type DragTarget = { type: "skill"; group: EditorGroup } | { type: "section"; section: SectionTypeValue } | { type: "entry"; group: EditorGroup; id: number };
 
 function Field({ field, value, error, blankIsOngoing, onChange }: { field: string; value: Entry[string]; error?: string; blankIsOngoing?: boolean; onChange: (value: string | string[]) => void }) {
+  if (field === "highlights") {
+    return <HighlightsField value={Array.isArray(value) ? value : []} error={error} onChange={onChange} />;
+  }
   const options = field === "type" ? CONTACT_TYPES : field === "degreeType" ? ["BS", "MS", "PhD"]
     : field === "proficiency" ? PROFICIENCY_LEVELS : undefined;
   const text = Array.isArray(value) ? value.join("\n") : String(value ?? "");
@@ -97,10 +101,10 @@ function Field({ field, value, error, blankIsOngoing, onChange }: { field: strin
     return <DateField field={field} label={label(field)} value={text} error={error} blankIsOngoing={blankIsOngoing} onChange={onChange} />;
   }
   return <div className="item-field" data-resume-field={field}>
-    <PropertyField name={field} label={`${label(field)}${field === "highlights" ? " (one per line)" : ""}`} error={error}>{validation =>
+    <PropertyField name={field} label={label(field)} error={error}>{validation =>
     options ? <Choice {...validation} value={text} onChange={onChange} options={options.map(value => ({ value, label: value }))} />
-    : longFields.includes(field) ? <TextArea {...validation} isInvalid={Boolean(error)} value={text} minimumRows={field === "highlights" ? 4 : 3}
-      onChange={event => onChange(field === "highlights" ? event.target.value.split("\n") : event.target.value)} />
+    : longFields.includes(field) ? <TextArea {...validation} isInvalid={Boolean(error)} value={text} minimumRows={3}
+      onChange={event => onChange(event.target.value)} />
       : <Textfield {...validation} isInvalid={Boolean(error)} value={text} type="text" onChange={event => onChange(event.currentTarget.value)} />
     }</PropertyField></div>;
 }
