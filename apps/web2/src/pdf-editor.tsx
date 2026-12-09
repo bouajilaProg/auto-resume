@@ -42,6 +42,6 @@ export function PdfEditor({ blob, resume, title, groups, fields, focusOnDoubleCl
   }
 
   return <div className="live-pdf" onClick={selectText} onAuxClick={selectText} onDoubleClick={editText}>
-    <Viewer blob={blob} label={`${title} live PDF`} />
+    <Viewer blob={blob} label={`${title} live PDF`} removePageBorders />
   </div>;
 }

@@ -86,7 +86,7 @@ export function Thumbnail({ doc, scope, guest }: { doc: ResumeDocument; scope: s
   </div>;
 }
 
-export function Viewer({ blob, label }: { blob: Blob; label: string }) {
+export function Viewer({ blob, label, removePageBorders = false }: { blob: Blob; label: string; removePageBorders?: boolean }) {
   const container = useRef<HTMLDivElement>(null);
   const viewer = useRef<HTMLDivElement>(null);
   const controls = useRef<{ scale: (value: string) => void; zoom: (direction: number) => string }>(null);
@@ -114,7 +114,7 @@ export function Viewer({ blob, label }: { blob: Blob; label: string }) {
     const position = scrollPosition.current;
     void modules().then(async module => {
       if (!active) return;
-      const result = await module.openPdf(blob, outer, inner, () => active, position, scale.current);
+      const result = await module.openPdf(blob, outer, inner, () => active, position, scale.current, removePageBorders);
       if (!result) return;
       if (!active) { result.dispose(); return; }
       dispose = result.dispose;
@@ -127,7 +127,7 @@ export function Viewer({ blob, label }: { blob: Blob; label: string }) {
       dispose?.();
       controls.current = null;
     };
-  }, [blob]);
+  }, [blob, removePageBorders]);
   return <div className="pdf-viewer">
     {error && <p role="alert">{error}</p>}
     <div className="viewer-viewport">

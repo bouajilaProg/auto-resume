@@ -24,7 +24,7 @@ export async function thumbnail(blob: Blob) {
   } finally { await task.destroy(); }
 }
 
-export async function openPdf(blob: Blob, outer: HTMLDivElement, inner: HTMLDivElement, active: () => boolean, position = { left: 0, top: 0 }, initialScale = "page-width") {
+export async function openPdf(blob: Blob, outer: HTMLDivElement, inner: HTMLDivElement, active: () => boolean, position = { left: 0, top: 0 }, initialScale = "page-width", removePageBorders = false) {
   const task = await load(blob);
   try {
     const pdf = await task.promise;
@@ -32,7 +32,7 @@ export async function openPdf(blob: Blob, outer: HTMLDivElement, inner: HTMLDivE
     const eventBus = new EventBus();
     const links = new PDFLinkService({ eventBus, externalLinkTarget: 2, externalLinkRel: "noopener noreferrer" });
     const viewer = new PDFViewer({ container: outer, viewer: inner, eventBus, linkService: links,
-      annotationMode: 1 });
+      annotationMode: 1, removePageBorders });
     links.setViewer(viewer);
     const resize = new ResizeObserver(() => {
       if (active() && viewer.currentScaleValue === "page-width") {
