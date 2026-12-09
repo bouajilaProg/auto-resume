@@ -36,7 +36,12 @@ h3 { font: var(--ds-font-heading-xsmall); }
 .resume-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr)); gap: var(--ds-space-300); }
 .resume-card { position: relative; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius-medium); }
 .card-link { display: block; border-radius: inherit; text-decoration: none; color: var(--ds-text); overflow: hidden; }
-.card-link:hover .card-caption h2 { color: var(--ds-link); }
+.card-link:is(:hover, :active, :focus-visible) { text-decoration: none; }
+.card-link:is(:hover, :focus-visible) .card-caption {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-link);
+}
+.card-link:active .card-caption { background-color: var(--ds-background-neutral-subtle-pressed); }
 .thumbnail { position: relative; height: 200px; overflow: hidden; display: grid; justify-items: center; align-items: start; padding: var(--ds-space-300) var(--ds-space-300) 0; background: var(--ds-surface-sunken); }
 .thumbnail img { width: min(100%, 190px); height: auto; box-shadow: var(--ds-shadow-raised); }
 .paper-placeholder { display: grid; place-items: center; width: min(100%, 190px); min-height: 230px; }
