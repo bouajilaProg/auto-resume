@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import type { MouseEvent } from "react";
 import type { Resume } from "bouajila-resume-generator/types";
 import { Viewer } from "./preview";
@@ -12,8 +12,6 @@ export function PdfEditor({ blob, resume, title, groups, fields, focusOnDoubleCl
   choose: (group: EditorGroup, id?: number, field?: string) => void;
 }) {
   const editable = useMemo(() => pdfFields(resume, groups, fields), [resume, groups, fields]);
-  const linkClick = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(linkClick.current), []);
 
   function fieldAt(event: MouseEvent<HTMLDivElement>) {
     if (event.target instanceof Element) {
@@ -24,15 +22,9 @@ export function PdfEditor({ blob, resume, title, groups, fields, focusOnDoubleCl
   function selectText(event: MouseEvent<HTMLDivElement>) {
     const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>(".annotationLayer a[href]");
     if (link) {
-      if (!focusOnDoubleClick || event.detail === 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const field = event.detail === 1 ? fieldAt(event) : undefined;
-      if (event.detail === 1 && !field) return;
       event.preventDefault();
-      clearTimeout(linkClick.current);
-      if (field) {
-        choose(field.group, field.id);
-        linkClick.current = setTimeout(() => link.click(), 600);
-      }
+      const field = fieldAt(event);
+      if (field) choose(field.group, field.id, field.field);
       return;
     }
 
@@ -45,12 +37,11 @@ export function PdfEditor({ blob, resume, title, groups, fields, focusOnDoubleCl
     if (!focusOnDoubleClick) return;
     const field = fieldAt(event);
     if (!field) return;
-    clearTimeout(linkClick.current);
     window.getSelection()?.removeAllRanges();
     choose(field.group, field.id, field.field);
   }
 
-  return <div className="live-pdf" onClick={selectText} onDoubleClick={editText}>
+  return <div className="live-pdf" onClick={selectText} onAuxClick={selectText} onDoubleClick={editText}>
     <Viewer blob={blob} label={`${title} live PDF`} />
   </div>;
 }
