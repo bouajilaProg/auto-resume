@@ -54,6 +54,7 @@ import { PdfEditor } from "./pdf-editor";
 import { RenameDialog, renameResume } from "./rename";
 import { pin } from "./storage";
 import { PanelResize } from "./panel-resize";
+import { DateField } from "./date-field";
 import { ActionMenu, Choice, PropertyField, useConfirmation } from "./ui";
 
 const fields: Partial<Record<EditorGroup, string[]>> = {
@@ -88,11 +89,14 @@ const sectionIcons: Record<EditorGroup, typeof FileIcon> = {
 };
 type DragTarget = { type: "skill"; group: EditorGroup } | { type: "section"; section: SectionTypeValue } | { type: "entry"; group: EditorGroup; id: number };
 
-function Field({ field, value, error, onChange }: { field: string; value: Entry[string]; error?: string; onChange: (value: string | string[]) => void }) {
+function Field({ field, value, error, blankIsOngoing, onChange }: { field: string; value: Entry[string]; error?: string; blankIsOngoing?: boolean; onChange: (value: string | string[]) => void }) {
   const options = field === "type" ? CONTACT_TYPES : field === "degreeType" ? ["BS", "MS", "PhD"]
     : field === "proficiency" ? PROFICIENCY_LEVELS : undefined;
   const text = Array.isArray(value) ? value.join("\n") : String(value ?? "");
-  return <div className={`item-field ${field === "startDate" || field === "endDate" ? "date-field" : ""}`} data-resume-field={field}>
+  if (["startDate", "endDate", "issueDate"].includes(field)) {
+    return <DateField field={field} label={label(field)} value={text} error={error} blankIsOngoing={blankIsOngoing} onChange={onChange} />;
+  }
+  return <div className="item-field" data-resume-field={field}>
     <PropertyField name={field} label={`${label(field)}${field === "highlights" ? " (one per line)" : ""}`} error={error}>{validation =>
     options ? <Choice {...validation} value={text} onChange={onChange} options={options.map(value => ({ value, label: value }))} />
     : longFields.includes(field) ? <TextArea {...validation} isInvalid={Boolean(error)} value={text} minimumRows={field === "highlights" ? 4 : 3}
@@ -471,7 +475,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAc
                 <p>{id === undefined ? "Fix the highlighted fields to show your profile in the PDF." : "Fix the highlighted fields before including this item in the PDF."}</p>
               </div>
             </SectionMessage></div>}
-            <div className="property-fields">{(fields[group] ?? ["name"]).map(field => <Field key={field} field={field} value={entry[field]} error={errors[field]}
+            <div className="property-fields">{(fields[group] ?? ["name"]).map(field => <Field key={`${group}:${id}:${field}`} field={field} value={entry[field]} error={errors[field]} blankIsOngoing={group === "extracurricular"}
               onChange={value => changeField(group, id, field, value)} />)}</div>
           </> : <>
             <Button iconBefore={Plus} onClick={() => add(group)}>Add entry</Button>

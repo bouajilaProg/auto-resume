@@ -102,7 +102,10 @@ p[role="alert"] { color: var(--ds-text-danger); }
 .item-field { grid-column: 1 / -1; min-width: 0; }
 .property-fields { row-gap: var(--ds-space-050); }
 .inspector-content > button + div { margin-top: var(--ds-space-100); }
-.date-field { grid-column: span 1; }
+.date-field { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.date-field legend { padding: 0; font: var(--ds-font-heading-xsmall); }
+.date-inputs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 0.55fr); gap: var(--ds-space-100); }
+.date-saved-value { color: var(--muted); font: var(--ds-font-body-small); overflow-wrap: anywhere; }
 .item-actions { margin-top: var(--ds-space-250); }
 .item-validation { margin-block: var(--ds-space-200); }
 .dialog-content { padding-bottom: var(--ds-space-300); }
@@ -112,7 +115,6 @@ p[role="alert"] { color: var(--ds-text-danger); }
 @media (max-width: 1100px) {
   .topbar { gap: var(--ds-space-050); }
   .save-status { max-width: 14ch; }
-  .date-field { grid-column: 1 / -1; }
 }
 @media (max-width: 899px) {
   .editor { display: none; }
