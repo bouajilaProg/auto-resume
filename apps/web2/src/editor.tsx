@@ -56,6 +56,7 @@ import { pin } from "./storage";
 import { PanelResize } from "./panel-resize";
 import { DateField } from "./date-field";
 import { HighlightsField } from "./highlights-field";
+import { EditorHelp } from "./editor-help";
 import { ActionMenu, Choice, PropertyField, useConfirmation } from "./ui";
 
 const fields: Partial<Record<EditorGroup, string[]>> = {
@@ -362,6 +363,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAc
           aria-controls="editor-inspector" aria-expanded={!inspectorHidden}
           onClick={() => setInspectorHidden(hidden => !hidden)} />
         <IconButton appearance="subtle" label="Settings" onClick={settings} icon={Settings} />
+        <EditorHelp focusOnDoubleClick={focusOnDoubleClick} />
         <Button aria-label={savingNow ? "Saving…" : saveLabel}
           isDisabled={savingNow} isLoading={savingNow} onClick={() => void saveNow()}>
           <span title={saveLabel}>{savingNow ? "Saving…" : rightWidth >= 336 ? saveLabel : "Save"}</span>

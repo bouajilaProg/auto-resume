@@ -8,8 +8,10 @@ import Select from "@atlaskit/select";
 import { Field, ErrorMessage } from "@atlaskit/form";
 import { Stack } from "@atlaskit/primitives";
 
-export function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
-  return <Modal onClose={close} width="small"><ModalHeader><ModalTitle>{title}</ModalTitle></ModalHeader>
+export function Dialog({ title, children, close, width = "small" }: {
+  title: string; children: ReactNode; close: () => void; width?: "small" | "large";
+}) {
+  return <Modal onClose={close} width={width}><ModalHeader><ModalTitle>{title}</ModalTitle></ModalHeader>
     <ModalBody><div className="dialog-content">{children}</div></ModalBody></Modal>;
 }
 
