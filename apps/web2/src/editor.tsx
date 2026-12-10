@@ -109,6 +109,14 @@ function Field({ field, value, error, blankIsOngoing, onChange }: { field: strin
     }</PropertyField></div>;
 }
 
+function OutlineToggle({ expanded, label, toggle }: { expanded: boolean; label: string; toggle: () => void }) {
+  const Chevron = expanded ? ChevronDown : ChevronRight;
+  return <button type="button" className="outline-toggle" aria-expanded={expanded}
+    aria-label={`${expanded ? "Collapse" : "Expand"} ${label}`} onClick={toggle}>
+    <Chevron label="" size="small" />
+  </button>;
+}
+
 type History = { undo: ResumeDocument[]; redo: ResumeDocument[]; last: string };
 export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAccount, save, saveNow, savingNow, fileMenu, settings }: {
   doc: ResumeDocument; scope: string; guest: boolean; focusOnDoubleClick: boolean; status: string; saveToAccount: boolean;
@@ -399,9 +407,8 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAc
               <div {...(sectionTarget ? dropHandlers(sectionTarget) : {})}
                 className={`outline-heading ${group === target && id === undefined ? "outline-selected" : ""} ${sectionTarget && dropKey === dragKey(sectionTarget) ? "drop-target" : ""}`}>
                 {sectionTarget && handle(sectionTarget, `Drag to reorder ${editorLabel(target)}`)}
-                {target !== "profile" && <IconButton appearance="subtle" spacing="compact" aria-expanded={expanded}
-                  label={`${expanded ? "Collapse" : "Expand"} ${editorLabel(target)}`} icon={expanded ? ChevronDown : ChevronRight}
-                  onClick={() => setCollapsed(groups => expanded ? [...groups, target] : groups.filter(group => group !== target))} />}
+                {target !== "profile" && <OutlineToggle expanded={expanded} label={editorLabel(target)}
+                  toggle={() => setCollapsed(groups => expanded ? [...groups, target] : groups.filter(group => group !== target))} />}
                 <div className="outline-section-label"><ButtonItem iconBefore={<SectionIcon label="" size="small" />}
                   aria-current={group === target && id === undefined ? "true" : undefined}
                   onClick={() => {
@@ -434,9 +441,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAc
               ? <section key="skills" className="outline-group">
                 <div {...dropHandlers(skillsTarget)} className={`outline-heading ${dropKey === "skills" ? "drop-target" : ""}`}>
                   {handle(skillsTarget, "Drag to reorder Skills")}
-                  <IconButton appearance="subtle" spacing="compact" aria-expanded={!skillsCollapsed}
-                    label={skillsCollapsed ? "Expand Skills" : "Collapse Skills"}
-                    icon={skillsCollapsed ? ChevronRight : ChevronDown} onClick={() => setSkillsCollapsed(!skillsCollapsed)} />
+                  <OutlineToggle expanded={!skillsCollapsed} label="Skills" toggle={() => setSkillsCollapsed(value => !value)} />
                   <div className="outline-section-label"><ButtonItem iconBefore={<AppsIcon label="" size="small" />} aria-expanded={!skillsCollapsed}
                     onClick={() => setSkillsCollapsed(false)}>Skills</ButtonItem></div>
                 </div>
