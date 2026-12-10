@@ -1,7 +1,14 @@
 import { useState } from "react";
 import Button from "@atlaskit/button/default/button";
 import IconButton from "@atlaskit/button/icon/button";
+import Code from "@atlaskit/icon/core/angle-brackets";
+import Download from "@atlaskit/icon/core/download";
+import Edit from "@atlaskit/icon/core/edit";
+import Email from "@atlaskit/icon/core/email";
+import Globe from "@atlaskit/icon/core/globe";
 import QuestionCircle from "@atlaskit/icon/core/question-circle";
+import Upload from "@atlaskit/icon/core/upload";
+import Tabs, { Tab, TabList, TabPanel } from "@atlaskit/tabs";
 import { Dialog } from "./ui";
 
 export function EditorHelp({ focusOnDoubleClick }: { focusOnDoubleClick: boolean }) {
@@ -9,36 +16,50 @@ export function EditorHelp({ focusOnDoubleClick }: { focusOnDoubleClick: boolean
   const close = () => setOpen(false);
   return <>
     <IconButton appearance="subtle" label="Help" icon={QuestionCircle} aria-haspopup="dialog" onClick={() => setOpen(true)} />
-    {open && <Dialog title="Editor help" width="large" close={close}>
-      <div className="help-guides">
-        <article>
-          <h3>Edit from the PDF</h3>
-          <p>Double-click editable text in the PDF to focus its matching field in Details. Click contact or project links in the editor to edit their values.</p>
-          {!focusOnDoubleClick && <p>To enable double-click, turn on <strong>Focus fields on double-click</strong> in Settings.</p>}
-          <img src="/help/edit-from-pdf.png" width={2240} height={880} alt="The sample PDF beside the focused Job title field in Details" />
-          <a href="/help/edit-from-pdf.png" target="_blank" rel="noopener noreferrer">Open full-size editor screenshot</a>
-        </article>
-        <article>
-          <h3>Reorder your resume</h3>
-          <p>Hover over a row in Content to reveal its drag handle. Drag sections to change their order, or drag entries within their section.</p>
-          <img src="/help/reorder.png" width={510} height={628} alt="The Content outline with a drag handle beside Design library" />
-        </article>
-        <article>
-          <h3>Edit highlights</h3>
-          <p>Use <strong>Add highlight</strong> to start a bullet. Paste several lines into a highlight field to create separate bullets, and use the arrows to reorder them.</p>
-          <img src="/help/highlights.png" width={640} height={616} alt="The Details panel showing two highlight fields and the Add highlight button" />
-        </article>
-        <article>
-          <h3>Export a PDF</h3>
-          <p>Click <strong>Download PDF</strong> in the toolbar. Contact and project links are clickable in the downloaded file.</p>
-          <img src="/help/download.png" width={702} height={112} alt="The editor toolbar with the Download PDF button" />
-        </article>
-      </div>
-      <div className="help-contact">
-        <h3>Contact</h3>
-        <a href="https://github.com/bouajilaProg/auto-resume" target="_blank" rel="noopener noreferrer">AutoResume on GitHub</a>
-        <a href="mailto:me@bouajila.com">me@bouajila.com</a>
-      </div>
+    {open && <Dialog title="Editor help" close={close}>
+      <Tabs id="editor-help">
+        <TabList><Tab>Help</Tab><Tab>About</Tab></TabList>
+        <TabPanel>
+          <div className="help-guides">
+            <article>
+              <h3><Edit label="" /> Double-click to edit</h3>
+              <p>Double-click editable text in the PDF to focus its matching field in Details.</p>
+              {!focusOnDoubleClick && <p>To enable double-click, turn on <strong>Focus fields on double-click</strong> in Settings.</p>}
+            </article>
+            <article>
+              <h3><Download label="" /> Download a PDF</h3>
+              <p>Click <strong>Download PDF</strong> in the top-right toolbar.</p>
+            </article>
+            <article>
+              <h3><Upload label="" /> Import JSON</h3>
+              <p>Open the <strong>AutoResume</strong> menu at the top left, choose <strong>Import JSON</strong>, then select a JSON file exported from AutoResume.</p>
+            </article>
+          </div>
+        </TabPanel>
+        <TabPanel>
+          <div className="help-about">
+            <div>
+              <h3>AutoResume</h3>
+              <p>A resume editor with a live PDF preview.</p>
+            </div>
+            <div>
+              <h3>Made by Bouajila</h3>
+              <a href="https://bouajila.com" target="_blank" rel="noopener noreferrer">
+                <Globe label="" /> bouajila.com
+              </a>
+            </div>
+            <div>
+              <h3>Project and contact</h3>
+              <ul>
+                <li><a href="https://github.com/bouajilaProg/auto-resume" target="_blank" rel="noopener noreferrer">
+                  <Code label="" /> GitHub
+                </a></li>
+                <li><a href="mailto:me@bouajila.com"><Email label="" /> Email me</a></li>
+              </ul>
+            </div>
+          </div>
+        </TabPanel>
+      </Tabs>
       <div className="help-done"><Button onClick={close}>Done</Button></div>
     </Dialog>}
   </>;
