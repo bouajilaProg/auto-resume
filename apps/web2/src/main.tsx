@@ -142,18 +142,29 @@ function SettingsDialog({ close, prefs, update, account, accountAction, importGu
       <p>Double-click editable text in the PDF to focus its field in the Details panel.</p>
       <Button appearance="subtle" onClick={() => update({ inlineEditing: true })}>Reset feature flags</Button>
     </section>
-    <section><h3>Account</h3><p>{account ? `Signed in as ${account.name}` : "Guest resumes are saved in this browser."}</p>
-      <div className="dialog-actions">
-        <Button onClick={accountAction}>{account ? "Sign out" : "Sign in"}</Button>
-        {account && !offline && <>
-          <Button isDisabled={busy} onClick={async () => {
+    <section className="account-settings">
+      <h3>Account</h3>
+      <div className="account-settings-row account-settings-identity">
+        <div>
+          {account ? <><strong>{account.name}</strong><p>Signed in</p></>
+            : <><strong>Guest</strong><p>Resumes are saved in this browser.</p></>}
+        </div>
+        <Button spacing="compact" appearance="subtle" onClick={accountAction}>{account ? "Sign out" : "Sign in"}</Button>
+      </div>
+      {account && !offline && <>
+        <div className="account-settings-row">
+          <div><strong>Guest resumes</strong><p>Copy resumes from this browser into your account.</p></div>
+          <Button spacing="compact" aria-label="Import guest resumes" isDisabled={busy} onClick={async () => {
             if (!await confirm("Copy resumes from this browser’s guest library into your account?")) return;
             setBusy(true);
             try { const count = await importGuest(); setMessage(count ? `Imported ${count} resumes.` : "There are no guest resumes to import."); }
             catch (error) { setMessage(String(error instanceof Error ? error.message : error)); }
             finally { setBusy(false); }
-          }}>Import guest resumes</Button>
-          <Button isDisabled={busy} onClick={async () => {
+          }}>Import</Button>
+        </div>
+        <div className="account-settings-row">
+          <div><strong>Passkeys</strong><p>Sign in with your device instead of a password.</p></div>
+          <Button spacing="compact" isDisabled={busy} onClick={async () => {
             setBusy(true);
             try {
               const result = await auth.passkey.addPasskey({ name: "AutoResume" });
@@ -161,8 +172,8 @@ function SettingsDialog({ close, prefs, update, account, accountAction, importGu
             } catch { setMessage("Passkey setup was canceled or unavailable."); }
             finally { setBusy(false); }
           }}>Add passkey</Button>
-        </>}
-      </div>
+        </div>
+      </>}
     </section>
     {message && <div className="notice" role="status"><SectionMessage>{message}</SectionMessage></div>}
     <Button appearance="primary" onClick={close}>Done</Button>

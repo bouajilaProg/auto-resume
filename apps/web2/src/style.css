@@ -130,6 +130,17 @@ p[role="alert"] { color: var(--ds-text-danger); }
 .dialog-content { padding-bottom: var(--ds-space-300); }
 .dialog-content section { padding-block: var(--ds-space-200); border-bottom: 1px solid var(--line); margin-bottom: var(--ds-space-200); }
 .dialog-content section p { margin-block: var(--ds-space-100); }
+.account-settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-150);
+  padding-block: var(--ds-space-150);
+}
+.account-settings-row + .account-settings-row { border-top: 1px solid var(--line); }
+.account-settings-row strong { overflow-wrap: anywhere; }
+.dialog-content .account-settings-row p { margin-block: var(--ds-space-025) 0; font: var(--ds-font-body-small); }
+.account-settings-row:last-child { padding-bottom: 0; }
 .dialog-actions { flex-wrap: wrap; margin-top: var(--ds-space-250); }
 .help-guides, .help-about {
   display: grid;
