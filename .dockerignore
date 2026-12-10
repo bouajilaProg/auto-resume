@@ -1,31 +1,67 @@
+# Dependencies
 node_modules
-.next
-out
-build
+**/node_modules
+.pnpm-store
+**/.pnpm-store
+
+# Version control
 .git
 .gitignore
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-Dockerfile
-.dockerignore
-README.md
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 
+# Build outputs
+dist
+**/dist
+build
+**/build
+.next
+**/.next
+.turbo
+**/.turbo
+.vite
+**/.vite
+
+# Persistent and generated data
 data
-.env
-.env.*
-!.env.example
+**/compile-cache
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite3
 
-scripts/*.cjs
-
-**/node_modules
-**/dist
-**/.turbo
+# Scratch space and artifacts
+temp
+**/temp
+tmp
+**/tmp
 artifacts
+coverage
+**/coverage
+test-results
+playwright-report
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs
+*.log
+logs
+
+# Tests and tooling that the image does not need
+tests
+features
+.github
+.agents
+.skills
+
+# Editors and operating systems
+.idea
+.vscode
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

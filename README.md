@@ -105,8 +105,12 @@ pnpm build && pnpm test:application
 ```sh
 pnpm docker:build
 pnpm docker:run
-# Development web and API on port 16001:
-docker compose -f docker-compose.dev.yml up --build
+pnpm docker:logs
+pnpm docker:stop
+# Development web and API with hot reload on port 16001:
+pnpm docker:dev
+pnpm docker:dev:logs
+pnpm docker:dev:stop
 ```
 
-Set `BETTER_AUTH_SECRET` before running production compose. Its named volume preserves SQLite and PDFs. The entrypoint migrates, optionally seeds when `SEED_PASSWORD` is supplied, and reconciles orphaned PDFs before starting the API. Run `pnpm db:reconcile` only while the application is stopped. Docker includes workspace dependencies and Typst.
+Set `BETTER_AUTH_SECRET` before running production compose. Its named volume preserves SQLite and PDFs. The production image installs only production dependencies and runs compiled migration, seed, and reconcile bundles before starting the API. The entrypoint migrates, optionally seeds when `SEED_PASSWORD` is supplied, and reconciles orphaned PDFs before starting. Run `pnpm db:reconcile` only while the application is stopped. Development compose bind-mounts the workspace and isolates Linux `node_modules` in volumes. Both images include Typst and the rendering fonts.

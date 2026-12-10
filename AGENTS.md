@@ -24,7 +24,8 @@ Keep changes focused. The workspace runs the frontend, API, and shared packages.
 - `pnpm invite person@example.com`: issue a signup token for the current quarter.
 - `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:reconcile` (reconcile only while stopped).
 - `pnpm generator:pack`: local tarball; `pnpm generator:publish`: publish to npm.
-- `pnpm docker:build`, `pnpm docker:run`.
+- `pnpm docker:build`, `pnpm docker:run`, `pnpm docker:stop`, `pnpm docker:logs`.
+- `pnpm docker:dev`, `pnpm docker:dev:stop`, `pnpm docker:dev:logs` for the hot-reload container on 16001.
 
 Update this file and README.md for new scripts or runners.
 

@@ -1,27 +1,47 @@
+name: auto-resume-dev
+
 services:
   app:
+    image: auto-resume:dev
     build:
       context: .
       dockerfile: Dockerfile.dev
-    ports:
-      - "16001:16001"
+    init: true
+    env_file:
+      - path: .env
+        required: false
     environment:
       NODE_ENV: development
-      PORT: 16001
       HOST: 0.0.0.0
-      BETTER_AUTH_SECRET: dev-secret-change-in-production-abc123xyz
-      INVITE_SECRET: ${INVITE_SECRET:-}
-      INVITE_TIME_ZONE: ${INVITE_TIME_ZONE:-Africa/Tunis}
-      BETTER_AUTH_URL: http://localhost:16001
-      PASSKEY_RP_ID: localhost
+      PORT: "16001"
       DATABASE_PATH: /app/data/app.db
       PDF_STORAGE_PATH: /app/data/resumes
+      PDF_CACHE_PATH: /app/data/compile-cache
+      WEB_DIST_PATH: /app/apps/web2/dist
+      AUTORESUME_API_ONLY: "0"
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-dev-secret-change-in-production-abc123xyz}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:16001}
+      PASSKEY_RP_ID: ${PASSKEY_RP_ID:-localhost}
+      INVITE_SECRET: ${INVITE_SECRET:-}
+      INVITE_TIME_ZONE: ${INVITE_TIME_ZONE:-Africa/Tunis}
+    ports:
+      - "16001:16001"
     volumes:
       - .:/app
-      - /app/node_modules
-      - /app/apps/api/node_modules
-      - /app/apps/web2/node_modules
-      - /app/packages/generator/node_modules
-      - /app/packages/domain/node_modules
+      # Keep Linux dependencies isolated from the host and preserve pnpm links.
+      - root_modules:/app/node_modules
+      - api_modules:/app/apps/api/node_modules
+      - web_modules:/app/apps/web2/node_modules
+      - domain_modules:/app/packages/domain/node_modules
+      - generator_modules:/app/packages/generator/node_modules
+      # Development data (separate from the production named volume).
       - ./data:/app/data
-    restart: unless-stopped
+    stdin_open: true
+    tty: true
+
+volumes:
+  root_modules:
+  api_modules:
+  web_modules:
+  domain_modules:
+  generator_modules:
