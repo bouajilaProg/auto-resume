@@ -52,7 +52,7 @@ import { downloadPdf } from "./pdf";
 import { usePdf } from "./preview";
 import { PdfEditor } from "./pdf-editor";
 import { ResumeMenu } from "./resume-menu";
-import { RenameDialog, renameResume } from "./rename";
+import { NameForm, renameResume } from "./rename";
 import { pin } from "./storage";
 import { PanelResize } from "./panel-resize";
 import { DateField } from "./date-field";
@@ -371,7 +371,6 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAc
           : <Button appearance="primary" iconBefore={Download} isDisabled={!pdf.ready} onClick={savePdf}>Download PDF</Button>}
       </div>
     </header>
-    {renaming && <RenameDialog title={doc.title} apply={title => update(renameResume(doc, title))} close={() => setRenaming(false)} />}
     <main ref={workspace} className="editor" style={layout}>
       {!outlineHidden && <PanelResize side="left" label="Resize content" panelId="editor-outline"
         width={leftWidth} min={184} max={outlineMax} onResize={setOutlineWidth} />}
@@ -504,7 +503,8 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAc
                 options={Object.entries(options).map(([value, label]) => ({ value, label }))} />
             }</PropertyField>)}
             <h2>Resume details</h2>
-            <Button iconBefore={Pencil} onClick={() => setRenaming(true)}>Rename resume</Button>
+            {renaming ? <NameForm title={doc.title} apply={title => update(renameResume(doc, title))} close={() => setRenaming(false)} />
+              : <Button iconBefore={Pencil} onClick={() => setRenaming(true)}>Rename resume</Button>}
             <PropertyField label="Library description" name="description">{props => <TextArea {...props} value={doc.content.description}
               onChange={event => update({ ...doc, content: { ...doc.content, description: event.target.value } }, "description")} />}</PropertyField>
             {!guest && <>
