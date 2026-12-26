@@ -13,8 +13,7 @@ import Spinner from "@atlaskit/spinner";
 import SectionMessage from "@atlaskit/section-message";
 import "@atlaskit/css-reset";
 import { emptyRepository, storageScope, type RepositoryState, type ResumeDocument, type SyncState } from "@autoresume/domain/resumeRepository";
-import { ResumeDraftSchema } from "@autoresume/domain/draft";
-import { ResumeConfigSchema } from "@autoresume/domain/config";
+import { parseResumeFile, serializeResumeFile } from "@autoresume/domain/resumeFile";
 import { auth, sessionAccount } from "./auth";
 import { Editor } from "./editor";
 import { FileMenu } from "./file-menu";
@@ -109,11 +108,10 @@ function readThemeChoice() {
 }
 
 function exportResume(doc: ResumeDocument) {
-  const { title, content, configs, activeConfigId } = doc;
-  const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, title, content, configs, activeConfigId }, null, 2)], { type: "application/json" }));
+  const url = URL.createObjectURL(new Blob([serializeResumeFile(doc)], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${title}.json`;
+  link.download = `${doc.title}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -367,18 +365,10 @@ function App() {
     if (!destination) return;
     try {
       if (file.size > 10_000_000) throw new Error("Resume data must be under 10 MB.");
-      const data = JSON.parse(await file.text());
-      if (data?.version !== 1 || typeof data.title !== "string" || !data.title.trim() ||
-          data.title.length > 200 || !Array.isArray(data.configs) || data.configs.length === 0) {
-        throw new Error("Choose a valid AutoResume JSON export.");
-      }
-      const content = ResumeDraftSchema.parse(data.content);
-      const configs = ResumeConfigSchema.array().parse(data.configs);
-      if (!configs.some(config => config.id === data.activeConfigId)) throw new Error("The active configuration is missing.");
+      const data = parseResumeFile(await file.text());
       if (connection.current !== destination) return;
       const id = crypto.randomUUID();
-      persist({ id, title: data.title, content, configs, activeConfigId: data.activeConfigId,
-        revision: 1, orderIndex: nextOrder }, true);
+      persist({ ...data, id, revision: 1, orderIndex: nextOrder }, true);
       if (openAfterImport) go(`/resumes/${id}/edit`);
     } catch {
       setProblem("Could not import this file. Choose a valid AutoResume JSON export under 10 MB.");
@@ -392,6 +382,14 @@ function App() {
     const draft = newResume("Untitled resume", nextOrder);
     persist(draft, true);
     go(`/resumes/${draft.id}/edit`);
+  };
+  const deleteResume = async (doc: ResumeDocument, inEditor = false) => {
+    const destination = connection.current;
+    if (!destination || !await confirm(`Delete “${doc.title}” and all of its versions and shared entries?`)) return;
+    if (connection.current !== destination) return;
+    destination.repo.remove(doc.id);
+    void removeAssets(scope, doc.id).catch(() => {});
+    if (inEditor) go("/resumes");
   };
   useEffect(() => {
     if (!active) return;
@@ -417,11 +415,12 @@ function App() {
     {sync === "conflict" && <div className="notice" role="status"><SectionMessage appearance="warning">A newer copy exists on the server. <Button onClick={() => void connection.current?.repo.preserveConflicts()}>Recover my edits as a copy</Button></SectionMessage></div>}
     {active ? isEditor
       ? <Editor key={scope + active.id} doc={active} scope={scope} guest={guest} focusOnDoubleClick={prefs.inlineEditing} status={saveStatus} saveToAccount={!guest && !offline}
-        save={persist} saveNow={saveNow} savingNow={savingNow} settings={() => setShowSettings(true)}
+        save={persist} saveNow={saveNow} savingNow={savingNow} remove={() => void deleteResume(active, true)} settings={() => setShowSettings(true)}
         fileMenu={<FileMenu scope={scope} documents={state.documents} onNew={create} onLibrary={() => go("/resumes")}
           onOpen={id => go(`/resumes/${id}/edit`)} onImport={() => importFile.current?.click()}
           onExport={() => exportResume(active)} />} />
-      : <PreviewPage key={scope + active.id} doc={active} scope={scope} guest={guest} canEdit={canEdit} offlineAccount={!guest && offline} go={go} />
+      : <PreviewPage key={scope + active.id} doc={active} scope={scope} guest={guest} canEdit={canEdit} offlineAccount={!guest && offline} go={go}
+        selectVersion={id => persist({ ...active, activeConfigId: id })} />
       : <>
         <header className="topbar"><Logo /><div className="top-actions">
           <span className="library-account">{guest ? "Guest" : account?.name}</span>
@@ -445,11 +444,7 @@ function App() {
                   const title = `Copy of ${doc.title}`.slice(0, 200);
                   persist({ ...structuredClone(doc), id: crypto.randomUUID(), title, content: { ...doc.content, name: title }, orderIndex: nextOrder, revision: 1 }, true);
                 } },
-                { label: "Delete", destructive: true, run: () => { void (async () => {
-                  if (!await confirm(`Delete “${doc.title}”?`)) return;
-                  connection.current?.repo.remove(doc.id);
-                  void removeAssets(scope, doc.id).catch(() => {});
-                })(); } },
+                { label: "Delete", destructive: true, run: () => void deleteResume(doc) },
               ] : [])]}>
               <a href={`/resumes/${doc.id}${canEdit ? "/edit" : ""}`} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

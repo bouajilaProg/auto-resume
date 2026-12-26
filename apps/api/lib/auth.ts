@@ -2,12 +2,13 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { username } from "better-auth/plugins/username";
+import { bearer } from "better-auth/plugins/bearer";
 import { passkey } from "@better-auth/passkey";
 import { db } from "@/db";
 import { normalizeEmail, validInvitation } from "./invitations";
 
 const portlessUrl = process.env.NODE_ENV !== "production" ? process.env.PORTLESS_URL : undefined;
-const appUrl = portlessUrl || process.env.BETTER_AUTH_URL || "http://localhost:16000";
+export const appUrl = portlessUrl || process.env.BETTER_AUTH_URL || "http://localhost:16000";
 const rpID = portlessUrl ? new URL(portlessUrl).hostname : process.env.PASSKEY_RP_ID || "localhost";
 
 export const auth = betterAuth({
@@ -30,6 +31,7 @@ export const auth = betterAuth({
     enabled: true,
   },
   plugins: [
+    bearer({ requireSignature: true }),
     username(),
     passkey({
       rpID,

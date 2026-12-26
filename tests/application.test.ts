@@ -10,6 +10,7 @@ import { request, type APIRequestContext } from "playwright-core";
 import { invitationSlot, invitationToken, validInvitation } from "../apps/api/lib/invitations";
 import { DEFAULT_RESUME } from "../packages/domain/types/resumeTypes/defaults";
 import { DEFAULT_CONFIG } from "../packages/domain/types/resumeTypes/config";
+import { parseResumeFile, serializeResumeFile } from "../packages/domain/types/resumeTypes/resumeFile";
 
 test("API authentication, isolation, revision checks, idempotent imports and logout", { timeout: 120_000 }, async () => {
   const socket = createServer();
@@ -40,7 +41,8 @@ test("API authentication, isolation, revision checks, idempotent imports and log
     const bob = await request.newContext({ baseURL });
     clients.push(bob);
     const aliceName = `alice_${randomUUID().slice(0, 8)}`;
-    for (const [context, username] of [[alice, aliceName], [bob, `bob_${randomUUID().slice(0, 8)}`]] as const) {
+    const bobName = `bob_${randomUUID().slice(0, 8)}`;
+    for (const [context, username] of [[alice, aliceName], [bob, bobName]] as const) {
       const email = `${username}@example.com`;
       const data = { username, name: username, password, email };
       if (context === alice) assert.equal((await context.post("/api/auth/sign-up/email", { data })).status(), 403);
@@ -50,7 +52,10 @@ test("API authentication, isolation, revision checks, idempotent imports and log
       assert.equal((await result.json()).user.email, email);
     }
     assert.equal((await alice.post("/api/auth/sign-in/email", { headers: { origin: baseURL }, data: { email: `${aliceName}@example.com`, password } })).status(), 200);
-    assert.equal((await alice.post("/api/auth/sign-in/username", { headers: { origin: baseURL }, data: { username: aliceName, password } })).status(), 200);
+    const aliceLogin = await alice.post("/api/auth/sign-in/username", { headers: { origin: baseURL }, data: { username: aliceName, password } });
+    assert.equal(aliceLogin.status(), 200);
+    const token = aliceLogin.headers()["set-auth-token"];
+    assert.ok(token);
     const data = { id: `resume_${randomUUID()}`, title: "Private Alice Resume", content: { ...DEFAULT_RESUME, name: "Private Alice Resume", personalInfo: { name: "Alice", location: "Tunis", description: "Application PDF regression", contact: [] } }, configs: [DEFAULT_CONFIG] };
     const created = await alice.post("/api/resumes", { data });
     assert.equal(created.status(), 201, await created.text());
@@ -88,9 +93,56 @@ test("API authentication, isolation, revision checks, idempotent imports and log
     assert.equal((await (await bob.get("/api/resumes")).json()).resumes.length, 0);
     assert.equal((await alice.get("/")).status(), 404);
     assert.equal((await alice.get("/main")).status(), 404);
+    const mcpHeaders = { authorization: `Bearer ${token}`, accept: "application/json, text/event-stream" };
+    const rpc = (method: string, params: object) => ({ jsonrpc: "2.0", id: 1, method, params });
+    const initialize = rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "regression", version: "1" } });
+    assert.equal((await alice.post("/api/mcp", { data: initialize })).status(), 401);
+    assert.equal((await alice.post("/api/mcp", { data: initialize, headers: { ...mcpHeaders, origin: "https://other.example" } })).status(), 403);
+    const handshake = await alice.post("/api/mcp", { data: initialize, headers: mcpHeaders });
+    assert.equal(handshake.status(), 200, await handshake.text());
+    assert.equal((await handshake.json()).result.serverInfo.name, "autoresume");
+    const tool = async (name: string, args: object, headers = mcpHeaders) => {
+      const response = await alice.post("/api/mcp", { headers, data: rpc("tools/call", { name, arguments: args }) });
+      assert.equal(response.status(), 200, await response.text());
+      const payload = await response.json();
+      assert.ok(payload.result?.structuredContent, JSON.stringify(payload));
+      return payload.result.structuredContent;
+    };
+    const listed = await alice.post("/api/mcp", { headers: mcpHeaders, data: rpc("tools/list", {}) });
+    assert.ok((await listed.json()).result.tools.some((item: { name: string }) => item.name === "update_resume_version"));
+    const source = { ...data.content, sections: [{ type: "hobbies", body: [1, 2, 3, 4].map(id => ({ id, name: `Item ${id}`, description: "" })) }] };
+    const { resume: mcpResume } = await tool("create_resume", { title: "Versioned resume", content: source });
+    const { resume: twoVersions } = await tool("create_resume_version", { resumeId: mcpResume.id, revision: mcpResume.revision, name: "Tailored" });
+    const versionArgs = { resumeId: mcpResume.id, revision: twoVersions.revision, versionId: twoVersions.activeConfigId };
+    assert.equal((await tool("update_resume_version", { ...versionArgs, selectedItems: { hobbies: [999] } })).status, 422);
+    const { resume: tailored } = await tool("update_resume_version", { ...versionArgs, selectedItems: { hobbies: [3, 4] } });
+    assert.equal((await tool("update_resume_version", { ...versionArgs, name: "Stale edit" })).status, 409);
+    const { resume: updated } = await tool("update_resume", {
+      resumeId: tailored.id, revision: tailored.revision,
+      content: { ...source, sections: [{ type: "hobbies", body: source.sections[0].body.map(item => item.id === 3 ? { ...item, name: "Corrected" } : item) }] },
+    });
+    assert.equal((await (await alice.get(`/api/resumes/${updated.id}`)).json()).resume.content.sections[0].body[2].name, "Corrected");
+    const imported = parseResumeFile(serializeResumeFile(updated));
+    assert.deepEqual(imported.configs.map(version => [version.name, version.selectedItems.hobbies]), [["Main", [1, 2, 3, 4]], ["Tailored", [3, 4]]]);
+    assert.equal(imported.activeConfigId, tailored.activeConfigId);
+    assert.equal(imported.content.sections?.[0].body instanceof Array && imported.content.sections[0].body.length, 4);
+    const importedResponse = await alice.post("/api/resumes", { data: imported });
+    assert.equal(importedResponse.status(), 201, await importedResponse.text());
+    assert.deepEqual((await importedResponse.json()).resume.configs, imported.configs);
+
+    const bobLogin = await bob.post("/api/auth/sign-in/email", { headers: { origin: baseURL }, data: { email: `${bobName}@example.com`, password } });
+    assert.equal(bobLogin.status(), 200, await bobLogin.text());
+    const bobToken = bobLogin.headers()["set-auth-token"];
+    assert.ok(bobToken);
+    assert.equal((await tool("get_resume", { resumeId: updated.id }, { ...mcpHeaders, authorization: `Bearer ${bobToken}` })).status, 404);
+    const { resume: onlyMain } = await tool("delete_resume_version", { ...versionArgs, revision: updated.revision });
+    assert.deepEqual(onlyMain.configs.map((version: { name: string }) => version.name), ["Main"]);
+    assert.equal(onlyMain.activeConfigId, onlyMain.configs[0].id);
+    assert.equal((await tool("delete_resume_version", { resumeId: onlyMain.id, revision: onlyMain.revision, versionId: onlyMain.activeConfigId })).status, 422);
     const signedOut = await alice.post("/api/auth/sign-out", { headers: { origin: baseURL }, data: {} });
     assert.equal(signedOut.status(), 200, await signedOut.text());
     assert.equal((await alice.get("/api/resumes")).status(), 401);
+    assert.equal((await alice.post("/api/mcp", { data: initialize, headers: mcpHeaders })).status(), 401);
   } finally {
     await Promise.all(clients.map(client => client.dispose()));
     child.kill("SIGTERM");

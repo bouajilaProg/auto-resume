@@ -53,6 +53,22 @@ pnpm invite person@example.com
 
 The token is tied to that email and expires at the next quarter-hour boundary in `INVITE_TIME_ZONE`, which defaults to `Africa/Tunis`. Existing users can sign in with email, username, or a passkey.
 
+## Resume versions
+
+In the desktop editor, open the resume title to switch versions or create a version from the active one. Each version has its own entry selection, order and appearance. Use the three-dot button next to a version to rename or delete it. Edits to entry text apply wherever that entry is used.
+
+On desktop and mobile, the title shows the resume and active version. Tap the title in the mobile preview to switch versions.
+
+Export JSON includes the shared entries and every version. Import JSON creates a new resume and restores the exported version selections and active version.
+
+## Connect an MCP client
+
+Use a Streamable HTTP MCP client that supports custom headers. Set its URL to `https://your-autoresume-host/api/mcp` and configure `Authorization: Bearer <token>` in the client's secret settings.
+
+To obtain a token, sign in with a separate AutoResume session by sending a JSON POST to `/api/auth/sign-in/email` with `email` and `password`, or to `/api/auth/sign-in/username` with `username` and `password`. Set the `Origin` header to the app's public origin. Use the signed token from the `set-auth-token` response header. It is a session credential. Signing out of that session revokes it.
+
+The client can list and read the account's resumes, create resumes, edit shared content, and create, rename, edit or delete versions. Updates use the revision returned by `get_resume`. On a conflict, read the resume again before retrying. Reload an open web editor to see changes made by an MCP client.
+
 ## Contribute
 
 Use Node.js 24+, pnpm 9.15.0, and the Typst CLI. Copy `.env.example` to `.env` if needed and set `BETTER_AUTH_SECRET`, then run:

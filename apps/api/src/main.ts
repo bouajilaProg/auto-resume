@@ -6,6 +6,7 @@ import * as resumes from "../routes/resumes/route";
 import * as resume from "../routes/resumes/[id]/route";
 import * as pdf from "../routes/resumes/[id]/pdf/route";
 import * as sync from "../routes/resumes/sync/route";
+import { handleMcp } from "../routes/mcp/route";
 import * as compile from "../routes/compile/route";
 import * as auth from "../routes/auth/[...all]/route";
 import { errorResponse } from "../lib/resume-validation";
@@ -15,6 +16,7 @@ import { serveWeb } from "./web";
 async function dispatch(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const method = request.method;
+  if (url.pathname === "/api/mcp") return handleMcp(request);
   if (url.pathname.startsWith("/api/auth/")) return auth.GET(request);
   if (url.pathname === "/api/compile" && method === "POST") return compile.POST(request);
   if (url.pathname === "/api/resumes") {

@@ -8,26 +8,29 @@ import ArrowLeft from "@atlaskit/icon/core/arrow-left";
 import Download from "@atlaskit/icon/core/download";
 import Minus from "@atlaskit/icon/core/minus";
 import Plus from "@atlaskit/icon/core/add";
+import CheckMark from "@atlaskit/icon/core/check-mark";
 import Spinner from "@atlaskit/spinner";
 import SectionMessage from "@atlaskit/section-message";
 import type { ResumeDocument } from "@autoresume/domain/resumeRepository";
 import { assemble, configuration } from "./model";
 import { compilePdf, downloadPdf } from "./pdf";
+import { ResumeVersionTitle } from "./resume-menu";
 import { pin, pinned, readAsset, saveAsset } from "./storage";
 
 const renders = new Map<string, Promise<Blob>>();
-export function usePdf(doc: ResumeDocument, scope: string, enabled: boolean, guest: boolean, offlineCopy?: string) {
+export function usePdf(doc: ResumeDocument, scope: string, enabled: boolean, guest: boolean, offlineCopy?: string, offlineOnly = false) {
   const resume = useMemo(() => assemble(doc), [doc]);
   const source = JSON.stringify(resume);
   const signature = `layout-5:${source}`;
   const legacySource = JSON.stringify({ ...resume, appearance: configuration(doc).appearance });
   const savedSource = offlineCopy?.replace(/^layout-\d+:/, "");
   const savedSignature = savedSource === source || savedSource === legacySource ? offlineCopy : undefined;
+  const available = !offlineOnly || Boolean(savedSignature);
   const [current, setCurrent] = useState<{ signature: string; blob: Blob; resume: typeof resume }>();
   const [failure, setFailure] = useState<{ signature: string; message: string }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !available) return;
     let active = true;
     const timer = setTimeout(async () => {
       const key = scope + doc.id + signature;
@@ -48,8 +51,8 @@ export function usePdf(doc: ResumeDocument, scope: string, enabled: boolean, gue
       } finally { if (renders.get(key) === task) renders.delete(key); }
     }, 300);
     return () => { active = false; clearTimeout(timer); };
-  }, [scope, doc.id, signature, source, savedSignature, enabled, attempt, guest]);
-  return { signature, source, legacySource, current, blob: current?.blob, ready: current?.signature === signature,
+  }, [scope, doc.id, signature, source, savedSignature, enabled, available, attempt, guest]);
+  return { signature, current, blob: current?.blob, available, ready: available && current?.signature === signature,
     error: failure?.signature === signature ? failure.message : undefined,
     retry: () => setAttempt(value => value + 1) };
 }
@@ -150,28 +153,43 @@ export function Viewer({ blob, label, removePageBorders = false }: { blob: Blob;
   </div>;
 }
 
-export function PreviewPage({ doc, scope, guest, canEdit, offlineAccount, go }: {
+export function PreviewPage({ doc, scope, guest, canEdit, offlineAccount, go, selectVersion }: {
   doc: ResumeDocument; scope: string; guest: boolean; canEdit: boolean; offlineAccount: boolean; go: (path: string) => void;
+  selectVersion: (id: string) => void;
 }) {
-  const [available, setAvailable] = useState(!offlineAccount);
+  const [offlineVersionId, setOfflineVersionId] = useState<string>();
   const [pinnedSignature, setPinned] = useState<string>();
-  const pdf = usePdf(doc, scope, available, guest, offlineAccount ? pinnedSignature : undefined);
+  const selectedDoc = offlineAccount && offlineVersionId ? { ...doc, activeConfigId: offlineVersionId } : doc;
+  const version = configuration(selectedDoc);
+  const pdf = usePdf(selectedDoc, scope, true, guest, offlineAccount ? pinnedSignature : undefined, offlineAccount);
   const [pinError, setPinError] = useState("");
   useEffect(() => {
     let active = true;
     void pinned(scope, doc.id).then(signature => {
-      if (active) {
-        const saved = signature?.replace(/^layout-\d+:/, "");
-        setPinned(signature);
-        setAvailable(!offlineAccount || saved === pdf.source || saved === pdf.legacySource);
-      }
+      if (active) setPinned(signature);
     }).catch(() => {});
     return () => { active = false; };
-  }, [doc.id, scope, offlineAccount, pdf.source, pdf.legacySource]);
+  }, [doc.id, scope, offlineAccount]);
   return <>
     <header className="topbar">
       <Button appearance="subtle" iconBefore={ArrowLeft} onClick={() => go("/resumes")}>My resumes</Button>
-      <strong className="top-title">{doc.title}</strong>
+      <div className="preview-title">
+        <DropdownMenu placement="bottom-start" spacing="compact" trigger={({ triggerRef, ...props }) =>
+          <Button {...props} ref={triggerRef} appearance="subtle" iconAfter={ChevronDown}
+            aria-label={`Switch version for ${doc.title} / ${version.name}`}>
+            <ResumeVersionTitle title={doc.title} version={version.name} />
+          </Button>}>
+          <DropdownItemGroup title="Versions">
+            {doc.configs.map(item => <DropdownItem key={item.id} isSelected={item.id === version.id}
+              elemAfter={item.id === version.id ? <CheckMark label="Current version" size="small" /> : undefined}
+              shouldTitleWrap onClick={() => {
+                if (item.id === version.id) return;
+                if (offlineAccount) setOfflineVersionId(item.id);
+                else { setOfflineVersionId(undefined); selectVersion(item.id); }
+              }}>{item.name}</DropdownItem>)}
+          </DropdownItemGroup>
+        </DropdownMenu>
+      </div>
       <div className="top-actions">
         {canEdit && <Button onClick={() => go(`/resumes/${doc.id}/edit`)}>Edit</Button>}
         <Button appearance="primary" iconBefore={Download} isDisabled={!pdf.ready}
@@ -189,11 +207,11 @@ export function PreviewPage({ doc, scope, guest, canEdit, offlineAccount, go }: 
         }}>{pinnedSignature === pdf.signature ? "Available offline" : "Make available offline"}</Button>}
       </div>
       {pinError && <p role="alert">{pinError}</p>}
-      {!available ? <p className="empty" role="status">Connect to open this resume. It hasn’t been saved for offline use on this device.</p>
+      {!pdf.available ? <p className="empty" role="status">Connect to open this version. It hasn’t been saved for offline use on this device.</p>
         : <>
-          {pdf.error && <div className="notice" role="alert"><SectionMessage appearance="error">{pdf.blob && "Showing the last successful preview. "}{pdf.error} <Button onClick={pdf.retry}>Retry</Button></SectionMessage></div>}
+          {pdf.error && <div className="notice" role="alert"><SectionMessage appearance="error">{pdf.error} <Button onClick={pdf.retry}>Retry</Button></SectionMessage></div>}
           {!pdf.ready && !pdf.error && <p className="notice" role="status"><Spinner size="small" label="Rendering PDF" />{pdf.blob ? "Updating preview…" : "Preparing preview…"}</p>}
-          {pdf.blob && <Viewer blob={pdf.blob} label={`${doc.title} PDF preview`} />}
+          {pdf.ready && pdf.blob && <Viewer blob={pdf.blob} label={`${doc.title} / ${version.name} PDF preview`} />}
         </>}
     </main>
   </>;

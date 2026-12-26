@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG } from "@autoresume/domain/config";
+import { activeResumeVersion, DEFAULT_CONFIG } from "@autoresume/domain/config";
 import { DEFAULT_RESUME, SECTION_DEFAULTS } from "@autoresume/domain/defaults";
 import type { ResumeDocument } from "@autoresume/domain/resumeRepository";
 import { normalizeResume, normalizeResumeUrl } from "@autoresume/domain/normalizeResume";
@@ -19,7 +19,7 @@ type Value = string | number | string[] | undefined;
 export type Entry = Record<string, Value>;
 export const groupLabel = (group: Group) => group === "profile" ? "Profile" : group === "personalInfo" ? "Contact details"
   : group in skillGroups && group !== "languages" ? skillGroups[group as SkillGroup] : labels[group as SectionTypeValue];
-export const configuration = (doc: ResumeDocument) => doc.configs.find(config => config.id === doc.activeConfigId) ?? doc.configs[0] ?? DEFAULT_CONFIG;
+export const configuration = activeResumeVersion;
 export const sections = Object.keys(labels) as SectionTypeValue[];
 
 export function classicAppearance(appearance?: ResumeAppearance): ResumeAppearance {
@@ -29,7 +29,7 @@ export function classicAppearance(appearance?: ResumeAppearance): ResumeAppearan
 export function newResume(title: string, orderIndex: number): ResumeDocument {
   return { id: crypto.randomUUID(), title, orderIndex, revision: 1,
     content: { ...structuredClone(DEFAULT_RESUME), name: title, description: "New resume" },
-    configs: [{ ...structuredClone(DEFAULT_CONFIG), appearance: { ...classicAppearance(), paper: "a4" } }], activeConfigId: DEFAULT_CONFIG.id };
+    configs: [{ ...structuredClone(DEFAULT_CONFIG), name: "Main", appearance: { ...classicAppearance(), paper: "a4" } }], activeConfigId: DEFAULT_CONFIG.id };
 }
 
 function getSection(resume: Resume, group: SectionTypeValue) {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ResumeConfigSchema } from "@autoresume/domain/config";
+import { ResumeConfigListSchema } from "@autoresume/domain/config";
 import { ResumeDraftSchema } from "@autoresume/domain/draft";
 
 export class RequestError extends Error {
@@ -29,7 +29,7 @@ const jsonValue = (value: unknown) => {
   if (typeof value !== "string") return value;
   try { return JSON.parse(value); } catch { return undefined; }
 };
-const configs = z.preprocess(jsonValue, z.array(ResumeConfigSchema).min(1).max(100).refine(items => new Set(items.map(item => item.id)).size === items.length, "Configuration IDs must be unique."));
+const configs = z.preprocess(jsonValue, ResumeConfigListSchema);
 export const ResumeWriteSchema = z.object({
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).optional(),
   title: z.string().trim().min(1).max(200),

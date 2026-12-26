@@ -51,6 +51,7 @@ import { blankEntry, classicAppearance, configuration, editorGroups, editorLabel
 import { downloadPdf } from "./pdf";
 import { usePdf } from "./preview";
 import { PdfEditor } from "./pdf-editor";
+import { ResumeMenu } from "./resume-menu";
 import { RenameDialog, renameResume } from "./rename";
 import { pin } from "./storage";
 import { PanelResize } from "./panel-resize";
@@ -119,9 +120,9 @@ function OutlineToggle({ expanded, label, toggle }: { expanded: boolean; label: 
 }
 
 type History = { undo: ResumeDocument[]; redo: ResumeDocument[]; last: string };
-export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAccount, save, saveNow, savingNow, fileMenu, settings }: {
+export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAccount, save, saveNow, savingNow, fileMenu, settings, remove }: {
   doc: ResumeDocument; scope: string; guest: boolean; focusOnDoubleClick: boolean; status: string; saveToAccount: boolean;
-  save: (doc: ResumeDocument) => void; saveNow: () => Promise<void>; savingNow: boolean; fileMenu: ReactNode; settings: () => void;
+  save: (doc: ResumeDocument) => void; saveNow: () => Promise<void>; savingNow: boolean; fileMenu: ReactNode; settings: () => void; remove: () => void;
 }) {
   const confirm = useConfirmation();
   const [selection, setSelection] = useState<{ group: EditorGroup; id?: number; focusField?: string }>({ group: "profile" });
@@ -350,10 +351,7 @@ export function Editor({ doc, scope, guest, focusOnDoubleClick, status, saveToAc
           <IconButton appearance="subtle" label="Redo" isDisabled={!history.redo.length} onClick={() => undo(true)} icon={Redo2} />
         </div>
       </nav>
-        <div className="document-title">
-          <Button appearance="subtle" iconAfter={ChevronDown} aria-label={`Rename ${doc.title}`} aria-haspopup="dialog"
-            onClick={() => setRenaming(true)}><span title={doc.title}>{doc.title}</span></Button>
-        </div>
+      <ResumeMenu doc={doc} update={update} remove={remove} />
       <div className="editor-actions" role="group" aria-label="Document actions" style={{ width: rightWidth }}>
         <span className="save-status" role="status">
           {status && <>{status === "Saved" && <CheckMark label="" size="small" />}{status}</>}
