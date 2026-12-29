@@ -246,8 +246,8 @@ p[role="alert"] { color: var(--ds-text-danger); }
   position: absolute; z-index: 5; inset-block-start: 100%;
   inset-inline-start: 50%; transform: translateX(-50%);
   width: var(--resume-panel-width); padding: var(--ds-space-100);
-  background: var(--editor-bar-surface); box-shadow: var(--ds-shadow-overlay);
-  border: 1px solid var(--line); border-block-start: 0;
+  background: var(--editor-bar-surface);
+  border: 1px solid var(--line);
   border-radius: 0 0 var(--ds-radius-medium) var(--ds-radius-medium);
 }
 .resume-title-panel h2 {
